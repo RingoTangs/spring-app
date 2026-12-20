@@ -69,16 +69,20 @@ class OrderControllerTest {
     }
 
     @Test
-    void localizesLimit(org.springframework.boot.test.system.CapturedOutput output)
+    void limitIsIndependentOfLanguage(org.springframework.boot.test.system.CapturedOutput output)
             throws Exception {
         String body = "{\"productId\":\"book\",\"quantity\":101}";
-        create(body, "zh-CN")
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.code").value("ORDER_QUANTITY_EXCEEDED"))
-                .andExpect(jsonPath("$.message").value("单笔订单最多购买 100 件商品"));
-        create(body, "en")
-                .andExpect(status().is(422))
-                .andExpect(jsonPath("$.message").value("An order may contain at most 100 items"));
+        for (String language : new String[] {"zh-CN", "en", "fr-FR", "ja-JP", "zh-CN,fr;q=0.8"}) {
+            create(body, language)
+                    .andExpect(status().is(422))
+                    .andExpect(
+                            content()
+                                    .json(
+"""
+{"code":"ORDER_QUANTITY_EXCEEDED","message":"An order may contain at most 100 items"}
+""",
+                                            org.springframework.test.json.JsonCompareMode.STRICT));
+        }
         assertFalse(output.getAll().contains(" ERROR "));
     }
 

@@ -29,7 +29,7 @@ class ArchitectureTest {
                                     while (target.isArray()) target = target.getComponentType();
                                     if (forbidden(
                                             root,
-                                            source.getPackageName(),
+                                            source,
                                             target.getPackageName() + ".",
                                             target.getName()))
                                         events.add(
@@ -40,7 +40,15 @@ class ArchitectureTest {
                         });
     }
 
-    private static boolean forbidden(String root, String from, String to, String name) {
+    private static boolean forbidden(String root, JavaClass origin, String to, String name) {
+        String source = origin.getName();
+        String from = origin.getPackageName();
+        if ((businessError(root, source) || origin.isAssignableTo(root + ".exception.ErrorCode"))
+                && (name.startsWith("java.util.Locale")
+                        || name.startsWith("java.text.MessageFormat"))) return true;
+        boolean contract = businessError(root, name);
+        if (businessError(root, source)) return !(contract || pure(root, to));
+
         String modules = root + ".modules.";
         if (from.startsWith(root + ".shared.kernel")) return !pure(root, to);
         if (from.startsWith(root + ".shared.") || from.startsWith(root + ".exception"))
@@ -53,6 +61,7 @@ class ArchitectureTest {
         boolean api =
                 to.startsWith(modules)
                         && to.substring(modules.length()).matches("[^.]+[.]api([.].*)?");
+        if ((layer.equals("domain") || layer.equals("application")) && contract) return false;
         if (layer.equals("domain")) return !(to.startsWith(own + "domain.") || pure(root, to));
         if (layer.equals("api")) return !(local && api || pure(root, to));
         if (to.startsWith(modules) && !local) return !api;
@@ -77,6 +86,12 @@ class ArchitectureTest {
                     || to.startsWith("org.apache.ibatis.");
         if (layer.equals("infrastructure")) return to.startsWith(own + "interfaces.");
         return true;
+    }
+
+    private static boolean businessError(String root, String name) {
+        return name.equals(root + ".exception.ErrorCode")
+                || name.equals(root + ".exception.BusinessException")
+                || name.equals(root + ".exception.CommonError");
     }
 
     private static boolean pure(String root, String to) {
@@ -111,6 +126,8 @@ class ArchitectureTest {
         for (String pair :
                 new String[] {
                     "BadDomain HttpStatus",
+                    "BusinessException HttpStatus",
+                    "BadResponse ErrorResponse",
                     "BadService Store",
                     "BadController Repository",
                     "BadConsumer Internal",
@@ -124,6 +141,7 @@ class ArchitectureTest {
                     violations);
         }
         assertFalse(violations.contains("GoodConsumer"), violations);
+        assertFalse(violations.contains("GoodDomain"), violations);
         String cycle = cycles("fixtures").evaluate(fixtures).getFailureReport().toString();
         assertTrue(cycle.contains("GoodConsumer") && cycle.contains("ReverseConsumer"), cycle);
     }

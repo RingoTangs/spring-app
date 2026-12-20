@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import ch.qos.logback.classic.Level;
@@ -11,33 +12,27 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
-import org.example.shared.infrastructure.web.exception.ErrorMessageResolver;
 import org.example.shared.infrastructure.web.exception.WebExceptionFallbackConfiguration;
 import org.example.shared.infrastructure.web.exception.WebExceptionHandler;
 import org.example.shared.infrastructure.web.requestid.RequestIdConfiguration;
 import org.example.shared.infrastructure.web.requestid.RequestIdFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-@WebMvcTest(
-        value = WebExceptionHandlerTest.TestController.class,
-        properties = "spring.messages.basename=messages,test-messages")
+@WebMvcTest(WebExceptionHandlerTest.TestController.class)
 @Import({
     RequestIdConfiguration.class,
     WebExceptionHandler.class,
-    ErrorMessageResolver.class,
     WebExceptionFallbackConfiguration.class,
     WebExceptionHandlerTest.TestController.class
 })
@@ -46,19 +41,25 @@ class WebExceptionHandlerTest {
     @Autowired private MockMvc mockMvc;
 
     @ParameterizedTest
-    @EnumSource(
-            value = HttpStatus.class,
-            names = {"BAD_REQUEST", "NOT_FOUND", "CONFLICT"})
-    void returnsBusinessStatusAndErrorBody(HttpStatus httpStatus) throws Exception {
-        mockMvc.perform(get("/test/business-error").param("status", httpStatus.name()))
-                .andExpect(status().is(httpStatus.value()))
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+    @org.junit.jupiter.params.provider.CsvSource({
+        "BAD_REQUEST,400,Invalid request parameters",
+        "UNAUTHORIZED,401,Authentication required",
+        "FORBIDDEN,403,Access denied",
+        "NOT_FOUND,404,Resource not found",
+        "CONFLICT,409,Resource conflict",
+        "INTERNAL_SERVER_ERROR,500,Internal server error"
+    })
+    void returnsBusinessStatusAndErrorBody(String status, int expected, String message)
+            throws Exception {
+        mockMvc.perform(get("/test/business-error").param("status", status))
+                .andExpect(status().is(expected))
                 .andExpect(
                         content()
                                 .json(
-                                        """
-                        {"code":"BUSINESS_ERROR","message":"Business operation failed"}
-                        """,
+"""
+{"code":"COMMON_%s","message":"%s"}
+"""
+                                                .formatted(status, message),
                                         org.springframework.test.json.JsonCompareMode.STRICT));
     }
 
@@ -71,7 +72,7 @@ class WebExceptionHandlerTest {
                         content()
                                 .json(
                                         """
-                        {"code":"USER_NOT_FOUND","message":"User alice not found"}
+                        {"code":"COMMON_NOT_FOUND","message":"Resource not found"}
                         """,
                                         org.springframework.test.json.JsonCompareMode.STRICT));
     }
@@ -79,27 +80,9 @@ class WebExceptionHandlerTest {
     @RestController
     static class TestController {
 
-        @GetMapping("/test/dynamic-error")
-        String dynamicError(@RequestParam String userId) {
-            throw BusinessException.of(TestError.USER_NOT_FOUND, userId);
-        }
-
-        @GetMapping("/test/missing-key")
-        String missingKey() {
-            throw BusinessException.of(
-                    new ErrorCode() {
-                        public String getCode() {
-                            return "MISSING_TRANSLATION";
-                        }
-
-                        public HttpStatus getStatus() {
-                            return HttpStatus.NOT_FOUND;
-                        }
-
-                        public String getMessageKey() {
-                            return "error.test.missing_translation";
-                        }
-                    });
+        @GetMapping("/test/business-error")
+        String businessError(@RequestParam CommonError status) {
+            throw BusinessException.of(status);
         }
 
         @GetMapping("/test/common-error")
@@ -107,32 +90,23 @@ class WebExceptionHandlerTest {
             throw BusinessException.of(CommonError.NOT_FOUND);
         }
 
-        @GetMapping("/test/custom-error")
-        String customError() {
-            throw BusinessException.of(TestError.USER_NOT_FOUND, "alice");
-        }
-
-        @GetMapping("/test/business-error")
-        String businessError(@RequestParam HttpStatus status) {
+        @GetMapping("/test/unmapped")
+        String unmapped() {
             throw BusinessException.of(
                     new ErrorCode() {
                         public String getCode() {
-                            return "BUSINESS_ERROR";
+                            return "COMMON_NOT_FOUND";
                         }
 
-                        public HttpStatus getStatus() {
-                            return status;
-                        }
-
-                        public String getMessageKey() {
-                            return "error.test.business_error";
+                        public String getMessage() {
+                            return "SELECT private_data FROM secrets";
                         }
                     });
         }
 
         @GetMapping(value = "/test/plain-text-error", produces = MediaType.TEXT_PLAIN_VALUE)
         String plainTextError() {
-            throw BusinessException.of(TestError.USER_NOT_FOUND, "alice");
+            throw BusinessException.of(CommonError.NOT_FOUND);
         }
 
         @GetMapping({"/test/unexpected-error", "/test/unexpected-error/{ignored}"})
@@ -199,100 +173,62 @@ class WebExceptionHandlerTest {
                                         org.springframework.test.json.JsonCompareMode.STRICT));
     }
 
-    @Test
-    void dynamicMessageKeepsEnumStatusAndCode() throws Exception {
-        mockMvc.perform(get("/test/dynamic-error").param("userId", "alice"))
-                .andExpect(status().isNotFound())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(
-                        content()
-                                .json(
-                                        """
-                        {"code":"USER_NOT_FOUND","message":"User alice not found"}
-                        """,
-                                        org.springframework.test.json.JsonCompareMode.STRICT));
-    }
-
-    @Test
-    void customErrorFactoryReturnsExpectedResponse() throws Exception {
-        mockMvc.perform(get("/test/custom-error"))
-                .andExpect(status().isNotFound())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(
-                        content()
-                                .json(
-                                        """
-                        {"code":"USER_NOT_FOUND","message":"User alice not found"}
-                        """,
-                                        org.springframework.test.json.JsonCompareMode.STRICT));
-    }
-
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({
-        "zh-CN,资源不存在,服务器内部错误,用户 alice 不存在",
-        "en-US,Resource not found,Internal server error,User alice not found",
-        "fr-FR,Resource not found,Internal server error,User alice not found"
-    })
-    void localizesBusinessAndFallbackResponses(
-            String language, String notFound, String serverError, String dynamic) throws Exception {
-        assertLocalized("/test/common-error", language, 404, "COMMON_NOT_FOUND", notFound);
-        assertLocalized(
-                "/test/dynamic-error?userId=alice", language, 404, "USER_NOT_FOUND", dynamic);
-        assertLocalized(
-                "/test/unexpected-error",
+    @org.junit.jupiter.params.provider.NullSource
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {"zh-CN", "en-US", "fr-FR", "ja-JP", "zh-CN,fr;q=0.8"})
+    void stableEnglishResponses(String language) throws Exception {
+        assertStable("/test/common-error", language, 404, "COMMON_NOT_FOUND", "Resource not found");
+        assertStable(
+                "/test/plain-text-error", language, 404, "COMMON_NOT_FOUND", "Resource not found");
+        assertStable(
+                "/test/business-error",
                 language,
-                500,
-                "COMMON_INTERNAL_SERVER_ERROR",
-                serverError);
-        assertLocalized("/test/missing-key", language, 404, "MISSING_TRANSLATION", serverError);
+                400,
+                "REQUEST_MISSING_PARAMETER",
+                "Required request parameter is missing");
         for (String path :
-                new String[] {"/test/plain-text-error", "/test/plain-text-unexpected-error"}) {
-            boolean unexpected = path.contains("unexpected");
-            mockMvc.perform(
-                            get(path)
-                                    .accept(MediaType.TEXT_PLAIN)
-                                    .header("Accept-Language", language))
-                    .andExpect(status().is(unexpected ? 500 : 404))
-                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                    .andExpect(
-                            content()
-                                    .json(
-                                            "{\"code\":\"%s\",\"message\":\"%s\"}"
-                                                    .formatted(
-                                                            unexpected
-                                                                    ? "COMMON_INTERNAL_SERVER_ERROR"
-                                                                    : "USER_NOT_FOUND",
-                                                            unexpected ? serverError : dynamic),
-                                            org.springframework.test.json.JsonCompareMode.STRICT));
+                new String[] {
+                    "/test/unexpected-error", "/test/plain-text-unexpected-error", "/test/unmapped"
+                }) {
+            assertStable(
+                    path, language, 500, "COMMON_INTERNAL_SERVER_ERROR", "Internal server error");
         }
     }
 
-    private void assertLocalized(
-            String path, String language, int statusCode, String code, String message)
+    private void assertStable(
+            String path, String language, int expected, String code, String message)
             throws Exception {
-        mockMvc.perform(get(path).header("Accept-Language", language))
-                .andExpect(status().is(statusCode))
+        var request = get(path);
+        if (language != null) request.header("Accept-Language", language);
+        mockMvc.perform(request)
+                .andExpect(status().is(expected))
+                .andExpect(header().exists("X-Request-ID"))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(
                         content()
                                 .json(
-                                        "{\"code\":\"%s\",\"message\":\"%s\"}"
+"""
+{"code":"%s","message":"%s"}
+"""
                                                 .formatted(code, message),
                                         org.springframework.test.json.JsonCompareMode.STRICT));
     }
 
+    @org.junit.jupiter.api.parallel.ResourceLock(org.junit.jupiter.api.parallel.Resources.LOCALE)
     @Test
     void defaultLanguageDoesNotDependOnSystemLocale() throws Exception {
         java.util.Locale previous = java.util.Locale.getDefault();
         try {
             java.util.Locale.setDefault(java.util.Locale.SIMPLIFIED_CHINESE);
-            mockMvc.perform(get("/test/common-error"))
-                    .andExpect(status().isNotFound())
-                    .andExpect(
-                            content()
-                                    .json(
-                                            "{\"code\":\"COMMON_NOT_FOUND\",\"message\":\"Resource not found\"}"));
-            assertLocalized(
+            assertStable("/test/common-error", null, 404, "COMMON_NOT_FOUND", "Resource not found");
+            assertStable(
+                    "/test/business-error",
+                    null,
+                    400,
+                    "REQUEST_MISSING_PARAMETER",
+                    "Required request parameter is missing");
+            assertStable(
                     "/test/common-error", "de-DE", 404, "COMMON_NOT_FOUND", "Resource not found");
         } finally {
             java.util.Locale.setDefault(previous);
@@ -407,24 +343,5 @@ class WebExceptionHandlerTest {
                         .andReturn()
                         .getResponse();
         assertNotNull(response.getHeader(RequestIdFilter.HEADER_NAME));
-    }
-
-    private enum TestError implements ErrorCode {
-        USER_NOT_FOUND;
-
-        @Override
-        public String getCode() {
-            return "USER_NOT_FOUND";
-        }
-
-        @Override
-        public HttpStatus getStatus() {
-            return HttpStatus.NOT_FOUND;
-        }
-
-        @Override
-        public String getMessageKey() {
-            return "error.test.user_not_found";
-        }
     }
 }

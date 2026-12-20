@@ -1,6 +1,5 @@
 package org.example.shared.infrastructure.web.exception;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.example.exception.CommonError;
@@ -12,7 +11,6 @@ import org.springframework.http.MediaType;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
-import org.springframework.web.servlet.support.RequestContextUtils;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -29,34 +27,28 @@ public class WebExceptionFallbackConfiguration implements WebMvcConfigurer {
 
     private final ObjectMapper objectMapper;
 
-    private final ErrorMessageResolver messages;
-
-    public WebExceptionFallbackConfiguration(
-            ObjectMapper objectMapper, ErrorMessageResolver messages) {
+    public WebExceptionFallbackConfiguration(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
-        this.messages = messages;
     }
 
     @Override
     public void extendHandlerExceptionResolvers(List<HandlerExceptionResolver> resolvers) {
         resolvers.add(
                 (request, response, ignoredHandler, exception) ->
-                        resolveUnexpectedException(request, response, exception));
+                        resolveUnexpectedException(response, exception));
     }
 
     private @Nullable ModelAndView resolveUnexpectedException(
-            HttpServletRequest request, HttpServletResponse response, Exception exception) {
+            HttpServletResponse response, Exception exception) {
         log.error("Unhandled exception during HTTP request", exception);
         if (response.isCommitted()) {
             return null;
         }
         try {
-            CommonError error = CommonError.INTERNAL_SERVER_ERROR;
-            byte[] body =
-                    objectMapper.writeValueAsBytes(
-                            messages.resolve(error, RequestContextUtils.getLocale(request)));
+            var error = WebErrorResponses.from(CommonError.INTERNAL_SERVER_ERROR);
+            byte[] body = objectMapper.writeValueAsBytes(error.getBody());
             response.resetBuffer();
-            response.setStatus(error.getStatus().value());
+            response.setStatus(error.getStatusCode().value());
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setContentLength(body.length);

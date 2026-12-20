@@ -9,7 +9,7 @@ A lightweight Spring Boot REST API template with common backend foundations, wit
 ## Core Features
 
 - Spring MVC and Jakarta Validation for HTTP APIs and request validation.
-- Unified error codes and BusinessException, with English and Chinese error responses.
+- Unified error codes and BusinessException, with stable codes and default English messages.
 - Development-only Swagger UI and OpenAPI documentation.
 - SLF4J + Logback, production JSON console logs, and Request ID correlation.
 - JUnit, MockMvc, Spotless, and GitHub Actions CI.
@@ -52,7 +52,9 @@ Unified error responses contain only `code` and `message`:
 }
 ```
 
-`ErrorCode` defines the public error code, HTTP status, and translation key. Use `BusinessException` for expected business errors. `Accept-Language: zh-CN` selects Chinese and `en-US` selects English; missing or unsupported languages fall back to English. Unexpected system exceptions return safe messages without exposing internal details.
+REST clients use the stable `code` for decisions and translate it for users. The default English `message` is for human readers only. Neither `Accept-Language` nor the JVM locale changes the response. Email, notifications and reports may use their own localization when needed.
+
+Keep `ErrorCode`, `BusinessException` and `CommonError` independent of frameworks. Define module errors in Domain with `getCode()` and a safe English `getMessage()`. Use `BusinessException.of(error)` for common errors. Map module exceptions to HTTP status explicitly in Interfaces using `WebErrorResponses.of`. The global handler treats unmapped business error types as 500 `COMMON_INTERNAL_SERVER_ERROR`. Never expose exception text, validation details, SQL or stack traces.
 
 The server generates a Request ID and returns it in `X-Request-ID` for successful responses and errors handled by the application. Use this header to correlate existing logs; client-provided IDs are ignored. It is not an authentication credential. Cross-origin browser clients require this header to be exposed under the application's CORS policy.
 
@@ -89,9 +91,9 @@ org.example
 ### Add a module
 
 1. Create `modules.<feature>` under the application root. Add only packages you need and mark each production package with JSpecify `@NullMarked`.
-2. Put invariants in pure Java domain objects. Define repository interfaces in Domain so business requirements determine the storage contract. Keep HTTP, Spring, SQL, ORM and the existing HTTP-aware `exception` types outside Domain.
+2. Put invariants in pure Java domain objects. Define repository interfaces in Domain so business requirements determine the storage contract. Keep HTTP, Spring, SQL, ORM and `RequestError` and `ErrorResponse` outside Domain.
 3. Coordinate use cases in Application. Inject domain repositories or application ports. Spring service annotations and application-level transactions are allowed when needed. Implement ports in Infrastructure and map persistence objects there.
-4. In Interfaces validate requests, call application services and map results to response DTOs. Map domain exceptions to localized Web errors here. Follow `OrderExceptionHandler`. Keep shared Web plumbing in `shared.infrastructure.web`. Reserve `shared.kernel` for genuinely shared pure concepts.
+4. In Interfaces validate requests, call application services and map results to response DTOs. Map domain exceptions to HTTP status codes and default English responses here. Follow `OrderExceptionHandler`. Keep shared Web plumbing in `shared.infrastructure.web`. Reserve `shared.kernel` for genuinely shared pure concepts.
 5. Expose cross-module contracts and event payloads only in the owning module’s `api` package. Implement contracts in Application. Keep internals private to the module and avoid cycles. Ordinary Spring events alone guarantee neither durable delivery nor handling after commit.
 6. Add domain, service, adapter and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production dependencies and violation fixtures. Both test and verify run these checks. If removing all demos, introduce your first module before running the production module presence assertion.
 

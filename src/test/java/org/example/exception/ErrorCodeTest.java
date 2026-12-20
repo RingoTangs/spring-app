@@ -24,9 +24,13 @@ class ErrorCodeTest {
     }
 
     @Test
-    void codesAreUniqueAcrossCommonAndRequestErrors() {
+    void codesAreUniqueAcrossErrorDefinitions() {
         Set<String> codes = new HashSet<>();
-        Stream.concat(Stream.of(CommonError.values()), Stream.of(RequestError.values()))
+        Stream.of(
+                        CommonError.values(),
+                        RequestError.values(),
+                        org.example.modules.order.domain.exception.OrderError.values())
+                .flatMap(java.util.Arrays::stream)
                 .forEach(error -> assertTrue(codes.add(error.getCode()), error.getCode()));
     }
 }

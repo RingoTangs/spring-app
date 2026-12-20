@@ -67,7 +67,7 @@ class ValidationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body)),
                 "REQUEST_VALIDATION_FAILED",
-                "请求参数校验失败");
+                "Request validation failed");
     }
 
     @ParameterizedTest
@@ -79,7 +79,7 @@ class ValidationTest {
                                 .header("Accept-Language", "zh-CN")
                                 .param("age", age)),
                 "REQUEST_VALIDATION_FAILED",
-                "请求参数校验失败");
+                "Request validation failed");
     }
 
     @Test
@@ -88,11 +88,11 @@ class ValidationTest {
                 mockMvc.perform(
                         get("/examples/validation/query").header("Accept-Language", "zh-CN")),
                 "REQUEST_MISSING_PARAMETER",
-                "缺少必填请求参数");
+                "Required request parameter is missing");
         assertBadRequest(
                 mockMvc.perform(get("/test/validation/header").header("Accept-Language", "zh-CN")),
                 "REQUEST_MISSING_HEADER",
-                "缺少必填请求头");
+                "Required request header is missing");
     }
 
     @Test
@@ -104,7 +104,7 @@ class ValidationTest {
                         content()
                                 .json(
                                         """
-                        {"code":"COMMON_INTERNAL_SERVER_ERROR","message":"服务器内部错误"}
+                        {"code":"COMMON_INTERNAL_SERVER_ERROR","message":"Internal server error"}
                         """,
                                         JsonCompareMode.STRICT));
     }
@@ -119,7 +119,7 @@ class ValidationTest {
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(body)),
                 "REQUEST_INVALID_REQUEST_BODY",
-                "请求体缺失或格式错误");
+                "Request body is missing or malformed");
     }
 
     @Test
@@ -130,7 +130,7 @@ class ValidationTest {
                                 .header("Accept-Language", "zh-CN")
                                 .param("age", "invalid")),
                 "REQUEST_INVALID_PARAMETER_TYPE",
-                "请求参数类型错误");
+                "Invalid request parameter type");
     }
 
     @Test

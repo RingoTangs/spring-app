@@ -9,7 +9,7 @@
 ## 核心能力
 
 - Spring MVC 与 Jakarta Validation，支持 HTTP API 和请求参数校验。
-- 统一错误码与 BusinessException，支持中英文错误响应。
+- BusinessException 提供稳定错误码和默认英文消息。
 - 仅开发环境启用的 Swagger UI 和 OpenAPI 文档。
 - SLF4J + Logback、生产 JSON 控制台日志及 Request ID 日志关联。
 - JUnit、MockMvc、Spotless 和 GitHub Actions CI。
@@ -52,7 +52,9 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 }
 ```
 
-`ErrorCode` 定义对外错误码、HTTP 状态和国际化消息标识，`BusinessException` 用于预期业务错误。`Accept-Language: zh-CN` 选择中文，`en-US` 选择英文；未提供或不支持的语言回退英文。未知系统异常返回安全文案，不向客户端暴露内部细节。
+客户端依据稳定的 `code` 进行业务判断并自行实现国际化。`message` 是供人阅读的默认英文描述，不作为判断依据。`Accept-Language` 和 JVM Locale 均不改变响应。邮件、通知和报表等业务场景可按需引入国际化。
+
+`ErrorCode`、`BusinessException` 和 `CommonError` 保持框架独立。模块错误在 Domain 定义，通过 `getCode()` 和 `getMessage()` 提供错误码和安全的英文描述。通用错误使用 `BusinessException.of(error)`。模块异常由 Interfaces 通过 `WebErrorResponses.of` 显式映射 HTTP 状态。全局处理器对未映射的业务错误类型返回 500 `COMMON_INTERNAL_SERVER_ERROR`。禁止暴露异常原文、校验细节、SQL 或堆栈。
 
 服务端生成 Request ID，通过成功响应及应用处理的错误响应头 `X-Request-ID` 返回，用于关联已有日志；客户端传入的 ID 不被信任。它不是身份凭证。浏览器跨域读取时，需按应用的 CORS 策略暴露该响应头。
 
@@ -89,9 +91,9 @@ org.example
 ### 新增业务模块
 
 1. 在启动类根包下新增 `modules.<feature>`，按需建包。每个生产包使用 JSpecify `@NullMarked`。
-2. 在纯 Java 领域对象中维护不变量。由 Domain 定义仓储接口，让业务需求决定存储契约。领域层禁止依赖 HTTP、Spring、SQL、ORM 和现有包含 HTTP 类型的 `exception` 包。
+2. 在纯 Java 领域对象中维护不变量。由 Domain 定义仓储接口，让业务需求决定存储契约。领域层禁止依赖 HTTP、Spring、SQL、ORM 、`RequestError` 和 `ErrorResponse`。
 3. Application 编排用例，注入领域仓储或应用端口。按需使用 Spring 服务注解和应用层事务。Infrastructure 实现端口并转换持久化对象。
-4. Interfaces 校验请求，调用应用服务并转换响应 DTO。参照 `OrderExceptionHandler` 在此将领域异常映射为本地化 Web 错误。通用 Web 组件归入 `shared.infrastructure.web`，仅将真正共用的纯领域概念放入 `shared.kernel`。
+4. Interfaces 校验请求，调用应用服务并转换响应 DTO。参照 `OrderExceptionHandler` 在此将领域异常映射为 HTTP 状态和默认英文响应。通用 Web 组件归入 `shared.infrastructure.web`，仅将真正共用的纯领域概念放入 `shared.kernel`。
 5. 跨模块契约和事件载荷只通过所属模块的 `api` 包公开，契约由 Application 实现。禁止访问其他模块内部或形成循环。普通 Spring 事件本身不保证持久投递或在事务提交后处理。
 6. 补充领域、应用服务、适配器和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码依赖和违规测试夹具。test 和 verify 都会执行这些检查。删除所有示例时，先添加首个业务模块以满足生产模块存在性断言。
 

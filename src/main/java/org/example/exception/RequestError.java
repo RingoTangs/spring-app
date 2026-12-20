@@ -1,22 +1,18 @@
 package org.example.exception;
 
-import org.springframework.http.HttpStatus;
-
 public enum RequestError implements ErrorCode {
-    VALIDATION_FAILED("REQUEST_VALIDATION_FAILED", "error.request.validation_failed"),
-    MISSING_PARAMETER("REQUEST_MISSING_PARAMETER", "error.request.missing_parameter"),
-    MISSING_HEADER("REQUEST_MISSING_HEADER", "error.request.missing_header"),
-    INVALID_PARAMETER_TYPE(
-            "REQUEST_INVALID_PARAMETER_TYPE", "error.request.invalid_parameter_type"),
-    INVALID_REQUEST_BODY("REQUEST_INVALID_REQUEST_BODY", "error.request.invalid_request_body");
+    VALIDATION_FAILED("REQUEST_VALIDATION_FAILED", "Request validation failed"),
+    MISSING_PARAMETER("REQUEST_MISSING_PARAMETER", "Required request parameter is missing"),
+    MISSING_HEADER("REQUEST_MISSING_HEADER", "Required request header is missing"),
+    INVALID_PARAMETER_TYPE("REQUEST_INVALID_PARAMETER_TYPE", "Invalid request parameter type"),
+    INVALID_REQUEST_BODY("REQUEST_INVALID_REQUEST_BODY", "Request body is missing or malformed");
 
     private final String code;
-    private final HttpStatus status = HttpStatus.BAD_REQUEST;
-    private final String messageKey;
+    private final String message;
 
-    RequestError(String code, String messageKey) {
+    RequestError(String code, String message) {
         this.code = code;
-        this.messageKey = messageKey;
+        this.message = message;
     }
 
     @Override
@@ -25,12 +21,7 @@ public enum RequestError implements ErrorCode {
     }
 
     @Override
-    public HttpStatus getStatus() {
-        return status;
-    }
-
-    @Override
-    public String getMessageKey() {
-        return messageKey;
+    public String getMessage() {
+        return message;
     }
 }
