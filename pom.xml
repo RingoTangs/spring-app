@@ -35,6 +35,7 @@
         <logback.version>1.6.5</logback.version>
         <!-- 项目显式声明的依赖版本，其他依赖优先由 Boot 管理。 -->
         <jspecify.version>1.0.0</jspecify.version>
+        <archunit.version>1.5.1</archunit.version>
         <springdoc.version>3.1.1</springdoc.version>
         <!-- Java 格式化插件及格式化引擎版本。 -->
         <spotless.version>3.10.4</spotless.version>
@@ -42,6 +43,12 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>${archunit.version}</version>
+            <scope>test</scope>
+        </dependency>
         <!-- Jakarta Validation 参数校验支持。 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

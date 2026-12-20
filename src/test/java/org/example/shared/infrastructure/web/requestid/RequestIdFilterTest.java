@@ -1,4 +1,4 @@
-package org.example.config;
+package org.example.shared.infrastructure.web.requestid;
 
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -66,3 +66,61 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 4. 执行 `./mvnw clean verify`，再以目标 Profile 启动检查。本仓库不会自动重命名项目。
 
 数据库、认证授权、缓存、消息队列、审计存储、Docker 部署及分布式追踪由实际业务按需引入，模板未内置这些组件。
+
+## 模块化单体
+
+一个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按业务功能组织代码，让同一业务能力的修改集中在一个模块内。example 演示 Web 规范，order 演示洋葱架构。
+
+```text
+org.example
+├── Application
+├── config                         StartupLogger
+├── exception                      ErrorCode, BusinessException, ErrorResponse
+├── shared.infrastructure.web       exception, requestid
+└── modules
+    ├── example.interfaces.controller
+    └── order
+        ├── domain                 model, repository, exception
+        ├── application.service
+        ├── infrastructure.persistence
+        └── interfaces             controller, request, response, exception
+```
+
+### 新增业务模块
+
+1. 在启动类根包下新增 `modules.<feature>`，按需建包。每个生产包使用 JSpecify `@NullMarked`。
+2. 在纯 Java 领域对象中维护不变量。由 Domain 定义仓储接口，让业务需求决定存储契约。领域层禁止依赖 HTTP、Spring、SQL、ORM 和现有包含 HTTP 类型的 `exception` 包。
+3. Application 编排用例，注入领域仓储或应用端口。按需使用 Spring 服务注解和应用层事务。Infrastructure 实现端口并转换持久化对象。
+4. Interfaces 校验请求，调用应用服务并转换响应 DTO。参照 `OrderExceptionHandler` 在此将领域异常映射为本地化 Web 错误。通用 Web 组件归入 `shared.infrastructure.web`，仅将真正共用的纯领域概念放入 `shared.kernel`。
+5. 跨模块契约和事件载荷只通过所属模块的 `api` 包公开，契约由 Application 实现。禁止访问其他模块内部或形成循环。普通 Spring 事件本身不保证持久投递或在事务提交后处理。
+6. 补充领域、应用服务、适配器和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码依赖和违规测试夹具。test 和 verify 都会执行这些检查。删除所有示例时，先添加首个业务模块以满足生产模块存在性断言。
+
+源码依赖从 Interfaces 经 Application 指向 Domain，Infrastructure 依赖 Domain 或应用端口。运行时 Spring 通过 OrderRepository 接口将 InMemoryOrderRepository 注入 OrderApplicationService。
+
+仅测试阶段依赖 ArchUnit，检查分层、共享组件依赖、公开 API 边界和循环。需要模块集成测试、自动生成文档或持久化事件发布时，再评估与 Boot 4.1 对应的 Spring Modulith 2.1。其默认发现启动根包的直接子包，需要适配嵌套模块并声明命名接口，届时合并重复检查。
+
+### 体验订单示例
+
+以 dev 启动，示例 Bean 仅在该环境注册。数据保存在内存中，重启清空。查询时替换为 201 响应中的 ID，或使用 Location 地址。
+
+```bash
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":2}' http://localhost:8080/examples/orders
+curl http://localhost:8080/examples/orders/550e8400-e29b-41d4-a716-446655440000
+```
+
+201 / 200
+
+```json
+{"id":"550e8400-e29b-41d4-a716-446655440000","productId":"BOOK-001","quantity":2}
+```
+
+| HTTP | code |
+|---|---|
+| 400 | REQUEST_VALIDATION_FAILED / REQUEST_INVALID_REQUEST_BODY / REQUEST_INVALID_PARAMETER_TYPE |
+| 404 | COMMON_NOT_FOUND |
+| 422 (quantity > 100) | ORDER_QUANTITY_EXCEEDED |
+
+```bash
+./mvnw clean verify
+java -jar target/spring-app-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
+```

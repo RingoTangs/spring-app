@@ -1,10 +1,9 @@
-package org.example.config;
+package org.example.shared.infrastructure.web.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.example.exception.CommonError;
-import org.example.exception.ErrorMessageResolver;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

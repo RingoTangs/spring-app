@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository is a single-module Spring Boot 4.1.1 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point, `controller/` contains HTTP endpoints, and `config/` contains infrastructure components such as `StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
+This repository is a single-module Spring Boot 4.1.1 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point, `modules/` contains feature packages, and `config/` contains infrastructure components such as `StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
 
 ## Build, Test, and Development Commands
 
@@ -60,3 +60,63 @@ Business logs need not concatenate requestId; the configured log output includes
 ## Template Scope
 
 Preserve the existing error-code, internationalization, logging, and Request ID conventions when adding business APIs. Introduce databases, authentication, caches, messaging, and deployment infrastructure only when required by the business; do not add them to the template speculatively.
+
+Keep all example beans dev-only. Never introduce a cross-module storage shortcut. Mirror feature packages in tests and keep architecture fixtures outside the production root.
+
+## Modular monolith
+
+One Maven module produces one executable JAR running in one JVM. Package by Feature keeps changes to a business capability together. The example module demonstrates Web conventions. The order module demonstrates Onion Architecture.
+
+```text
+org.example
+├── Application
+├── config                         StartupLogger
+├── exception                      ErrorCode, BusinessException, ErrorResponse
+├── shared.infrastructure.web       exception, requestid
+└── modules
+    ├── example.interfaces.controller
+    └── order
+        ├── domain                 model, repository, exception
+        ├── application.service
+        ├── infrastructure.persistence
+        └── interfaces             controller, request, response, exception
+```
+
+### Add a module
+
+1. Create `modules.<feature>` under the application root. Add only packages you need and mark each production package with JSpecify `@NullMarked`.
+2. Put invariants in pure Java domain objects. Define repository interfaces in Domain so business requirements determine the storage contract. Keep HTTP, Spring, SQL, ORM and the existing HTTP-aware `exception` types outside Domain.
+3. Coordinate use cases in Application. Inject domain repositories or application ports. Spring service annotations and application-level transactions are allowed when needed. Implement ports in Infrastructure and map persistence objects there.
+4. In Interfaces validate requests, call application services and map results to response DTOs. Map domain exceptions to localized Web errors here. Follow `OrderExceptionHandler`. Keep shared Web plumbing in `shared.infrastructure.web`. Reserve `shared.kernel` for genuinely shared pure concepts.
+5. Expose cross-module contracts and event payloads only in the owning module’s `api` package. Implement contracts in Application. Keep internals private to the module and avoid cycles. Ordinary Spring events alone guarantee neither durable delivery nor handling after commit.
+6. Add domain, service, adapter and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production dependencies and violation fixtures. Both test and verify run these checks. If removing all demos, introduce your first module before running the production module presence assertion.
+
+Source dependencies flow from Interfaces through Application to Domain. Infrastructure depends on Domain or application ports. At runtime Spring injects InMemoryOrderRepository into OrderApplicationService through OrderRepository.
+
+ArchUnit checks layers, shared dependencies, API boundaries and cycles with test-only dependencies. Revisit Spring Modulith 2.1 for Boot 4.1 if module integration tests, generated documentation or persistent event publication become necessary. Its default direct-subpackage discovery needs customization for nested modules and named API interfaces. Consolidate overlapping verification then.
+
+### Try the order demo
+
+Start with dev enabled. Data lives in memory until restart. Only dev registers the demo beans. Replace the sample UUID with the ID from the 201 response or follow Location.
+
+```bash
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":2}' http://localhost:8080/examples/orders
+curl http://localhost:8080/examples/orders/550e8400-e29b-41d4-a716-446655440000
+```
+
+201 / 200
+
+```json
+{"id":"550e8400-e29b-41d4-a716-446655440000","productId":"BOOK-001","quantity":2}
+```
+
+| HTTP | code |
+|---|---|
+| 400 | REQUEST_VALIDATION_FAILED / REQUEST_INVALID_REQUEST_BODY / REQUEST_INVALID_PARAMETER_TYPE |
+| 404 | COMMON_NOT_FOUND |
+| 422 (quantity > 100) | ORDER_QUANTITY_EXCEEDED |
+
+```bash
+./mvnw clean verify
+java -jar target/spring-app-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
+```

@@ -11,9 +11,11 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 
-import org.example.config.RequestIdConfiguration;
-import org.example.config.RequestIdFilter;
-import org.example.config.WebExceptionFallbackConfiguration;
+import org.example.shared.infrastructure.web.exception.ErrorMessageResolver;
+import org.example.shared.infrastructure.web.exception.WebExceptionFallbackConfiguration;
+import org.example.shared.infrastructure.web.exception.WebExceptionHandler;
+import org.example.shared.infrastructure.web.requestid.RequestIdConfiguration;
+import org.example.shared.infrastructure.web.requestid.RequestIdFilter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;

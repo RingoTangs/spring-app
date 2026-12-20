@@ -1,8 +1,11 @@
-package org.example.exception;
+package org.example.shared.infrastructure.web.exception;
 
+import org.example.exception.BusinessException;
+import org.example.exception.CommonError;
+import org.example.exception.ErrorResponse;
+import org.example.exception.RequestError;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
@@ -28,31 +31,31 @@ public class WebExceptionHandler {
 
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ErrorResponse> handleValidation(BindException exception, Locale locale) {
-        return errorResponse(RequestError.VALIDATION_FAILED, locale);
+        return messages.errorResponse(RequestError.VALIDATION_FAILED, locale);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleMissingParameter(
             MissingServletRequestParameterException exception, Locale locale) {
-        return errorResponse(RequestError.MISSING_PARAMETER, locale);
+        return messages.errorResponse(RequestError.MISSING_PARAMETER, locale);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ErrorResponse> handleMissingHeader(
             MissingRequestHeaderException exception, Locale locale) {
-        return errorResponse(RequestError.MISSING_HEADER, locale);
+        return messages.errorResponse(RequestError.MISSING_HEADER, locale);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleInvalidParameterType(
             MethodArgumentTypeMismatchException exception, Locale locale) {
-        return errorResponse(RequestError.INVALID_PARAMETER_TYPE, locale);
+        return messages.errorResponse(RequestError.INVALID_PARAMETER_TYPE, locale);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleInvalidRequestBody(
             HttpMessageNotReadableException exception, Locale locale) {
-        return errorResponse(RequestError.INVALID_REQUEST_BODY, locale);
+        return messages.errorResponse(RequestError.INVALID_REQUEST_BODY, locale);
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
@@ -60,21 +63,14 @@ public class WebExceptionHandler {
             HandlerMethodValidationException exception, Locale locale) {
         if (exception.isForReturnValue()) {
             log.error("Controller return value validation failed", exception);
-            return errorResponse(CommonError.INTERNAL_SERVER_ERROR, locale);
+            return messages.errorResponse(CommonError.INTERNAL_SERVER_ERROR, locale);
         }
-        return errorResponse(RequestError.VALIDATION_FAILED, locale);
-    }
-
-    private ResponseEntity<ErrorResponse> errorResponse(
-            ErrorCode error, Locale locale, Object... args) {
-        return ResponseEntity.status(error.getStatus())
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(messages.resolve(error, locale, args));
+        return messages.errorResponse(RequestError.VALIDATION_FAILED, locale);
     }
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(
             BusinessException exception, Locale locale) {
-        return errorResponse(exception.getError(), locale, exception.getArgs());
+        return messages.errorResponse(exception.getError(), locale, exception.getArgs());
     }
 }

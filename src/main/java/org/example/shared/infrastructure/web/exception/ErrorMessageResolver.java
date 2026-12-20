@@ -1,7 +1,12 @@
-package org.example.exception;
+package org.example.shared.infrastructure.web.exception;
 
+import org.example.exception.CommonError;
+import org.example.exception.ErrorCode;
+import org.example.exception.ErrorResponse;
 import org.springframework.context.MessageSource;
 import org.springframework.context.NoSuchMessageException;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 
 import java.util.Locale;
@@ -31,5 +36,12 @@ public class ErrorMessageResolver {
         } catch (NoSuchMessageException | IllegalArgumentException exception) {
             return "Internal server error";
         }
+    }
+
+    public ResponseEntity<ErrorResponse> errorResponse(
+            ErrorCode error, Locale locale, Object... args) {
+        return ResponseEntity.status(error.getStatus())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(resolve(error, locale, args));
     }
 }

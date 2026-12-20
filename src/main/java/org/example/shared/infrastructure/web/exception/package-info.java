@@ -1,4 +1,4 @@
 @NullMarked
-package org.example.controller;
+package org.example.shared.infrastructure.web.exception;
 
 import org.jspecify.annotations.NullMarked;

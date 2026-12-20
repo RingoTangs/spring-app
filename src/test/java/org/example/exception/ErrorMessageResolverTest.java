@@ -2,6 +2,7 @@ package org.example.exception;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.example.shared.infrastructure.web.exception.ErrorMessageResolver;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.context.support.StaticMessageSource;

@@ -1,4 +1,4 @@
-package org.example.config;
+package org.example.shared.infrastructure.web.requestid;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -15,7 +15,7 @@ import java.util.UUID;
 public class RequestIdFilter extends OncePerRequestFilter {
     public static final String HEADER_NAME = "X-Request-ID";
     public static final String MDC_KEY = "requestId";
-    public static final String REQUEST_ATTRIBUTE = RequestIdFilter.class.getName() + ".requestId";
+    public static final String REQUEST_ATTRIBUTE = "org.example.config.RequestIdFilter.requestId";
 
     @Override
     protected void doFilterInternal(

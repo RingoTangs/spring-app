@@ -1,4 +1,4 @@
-package org.example.config;
+package org.example.shared.infrastructure.web.requestid;
 
 import jakarta.servlet.DispatcherType;
 
