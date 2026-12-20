@@ -5,7 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import org.example.modules.example.interfaces.controller.ExampleController;
+import org.example.shared.infrastructure.web.demo.ExampleController;
 import org.example.shared.infrastructure.web.requestid.RequestIdFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,5 +82,10 @@ class SwaggerProdTest {
                 .andExpect(status().isNotFound());
         mockMvc.perform(get("/examples/orders/" + java.util.UUID.randomUUID()))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void scansSharedComponentsAndAdviceOnce() {
+        WebContextAssertions.assertComponents(context, false);
     }
 }

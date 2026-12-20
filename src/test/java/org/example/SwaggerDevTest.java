@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import org.example.modules.example.interfaces.controller.ExampleController;
+import org.example.shared.infrastructure.web.demo.ExampleController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -83,5 +83,10 @@ class SwaggerDevTest {
                                 .json(
                                         "{\"message\":\"Hello World!\"}",
                                         org.springframework.test.json.JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void scansSharedComponentsAndAdviceOnce() {
+        WebContextAssertions.assertComponents(context, true);
     }
 }

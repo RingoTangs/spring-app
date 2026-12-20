@@ -71,22 +71,28 @@ Add databases, authentication/authorization, caches, messaging, audit storage, D
 
 ## Modular monolith
 
-One Maven module produces one executable JAR running in one JVM. Package by Feature keeps changes to a business capability together. The example module demonstrates Web conventions. The order module demonstrates Onion Architecture.
+One Maven module produces one executable JAR running in one JVM. Package by Feature keeps changes to a business capability together. The dev-only Web demo illustrates HTTP conventions. The order module demonstrates Onion Architecture.
 
 ```text
 org.example
 ├── Application
-├── config                         StartupLogger
-├── exception                      ErrorCode, BusinessException, ErrorResponse
-├── shared.infrastructure.web       exception, requestid
+├── shared
+│   ├── kernel.error              ErrorCode, BusinessException, CommonError
+│   └── infrastructure
+│       ├── logging               StartupLogger
+│       └── web
+│           ├── demo              ExampleController
+│           ├── error             ErrorResponse, RequestError, WebExceptionHandler
+│           └── requestid         RequestIdFilter, RequestIdConfiguration
 └── modules
-    ├── example.interfaces.controller
     └── order
-        ├── domain                 model, repository, exception
-        ├── application.service
-        ├── infrastructure.persistence
-        └── interfaces             controller, request, response, exception
+        ├── domain                Order, OrderRepository, OrderError, OrderQuantityExceededException
+        ├── application           OrderApplicationService
+        ├── infrastructure        InMemoryOrderRepository
+        └── interfaces            OrderController, OrderExceptionHandler, CreateOrderRequest, OrderResponse
 ```
+
+Modules may depend on the pure Java kernel. Keep the kernel independent of infrastructure and shared code independent of modules. Never depend on the Web demo from outside its package. ArchUnit checks layer boundaries and cycles between packages and modules. Place classes directly in their layer until distinct responsibilities justify subpackages. Update Java imports and logger category filters to match the tree when migrating.
 
 ### Add a module
 

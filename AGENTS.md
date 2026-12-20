@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository is a single-module Spring Boot 4.1.1 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point, `modules/` contains feature packages, and `config/` contains infrastructure components such as `StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
+This repository is a single-module Spring Boot 4.1.1 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point, `modules/` contains feature packages, and `shared/` contains the kernel and infrastructure such as `shared.infrastructure.logging.StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
 
 ## Build, Test, and Development Commands
 
@@ -71,22 +71,28 @@ Keep all example beans dev-only. Never introduce a cross-module storage shortcut
 
 ## Modular monolith
 
-One Maven module produces one executable JAR running in one JVM. Package by Feature keeps changes to a business capability together. The example module demonstrates Web conventions. The order module demonstrates Onion Architecture.
+One Maven module produces one executable JAR running in one JVM. Package by Feature keeps changes to a business capability together. The dev-only Web demo illustrates HTTP conventions. The order module demonstrates Onion Architecture.
 
 ```text
 org.example
 ├── Application
-├── config                         StartupLogger
-├── exception                      ErrorCode, BusinessException, ErrorResponse
-├── shared.infrastructure.web       exception, requestid
+├── shared
+│   ├── kernel.error              ErrorCode, BusinessException, CommonError
+│   └── infrastructure
+│       ├── logging               StartupLogger
+│       └── web
+│           ├── demo              ExampleController
+│           ├── error             ErrorResponse, RequestError, WebExceptionHandler
+│           └── requestid         RequestIdFilter, RequestIdConfiguration
 └── modules
-    ├── example.interfaces.controller
     └── order
-        ├── domain                 model, repository, exception
-        ├── application.service
-        ├── infrastructure.persistence
-        └── interfaces             controller, request, response, exception
+        ├── domain                Order, OrderRepository, OrderError, OrderQuantityExceededException
+        ├── application           OrderApplicationService
+        ├── infrastructure        InMemoryOrderRepository
+        └── interfaces            OrderController, OrderExceptionHandler, CreateOrderRequest, OrderResponse
 ```
+
+Modules may depend on the pure Java kernel. Keep the kernel independent of infrastructure and shared code independent of modules. Never depend on the Web demo from outside its package. ArchUnit checks layer boundaries and cycles between packages and modules. Place classes directly in their layer until distinct responsibilities justify subpackages. Update Java imports and logger category filters to match the tree when migrating.
 
 ### Add a module
 

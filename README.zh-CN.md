@@ -71,22 +71,28 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 ## 模块化单体
 
-一个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按业务功能组织代码，让同一业务能力的修改集中在一个模块内。example 演示 Web 规范，order 演示洋葱架构。
+一个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按业务功能组织代码，让同一业务能力的修改集中在一个模块内。仅在 dev 启用的 Web 示例演示 HTTP 规范，order 演示洋葱架构。
 
 ```text
 org.example
 ├── Application
-├── config                         StartupLogger
-├── exception                      ErrorCode, BusinessException, ErrorResponse
-├── shared.infrastructure.web       exception, requestid
+├── shared
+│   ├── kernel.error              ErrorCode, BusinessException, CommonError
+│   └── infrastructure
+│       ├── logging               StartupLogger
+│       └── web
+│           ├── demo              ExampleController
+│           ├── error             ErrorResponse, RequestError, WebExceptionHandler
+│           └── requestid         RequestIdFilter, RequestIdConfiguration
 └── modules
-    ├── example.interfaces.controller
     └── order
-        ├── domain                 model, repository, exception
-        ├── application.service
-        ├── infrastructure.persistence
-        └── interfaces             controller, request, response, exception
+        ├── domain                Order, OrderRepository, OrderError, OrderQuantityExceededException
+        ├── application           OrderApplicationService
+        ├── infrastructure        InMemoryOrderRepository
+        └── interfaces            OrderController, OrderExceptionHandler, CreateOrderRequest, OrderResponse
 ```
+
+业务模块可依赖纯 Java 共享内核。禁止 kernel 依赖 infrastructure、shared 依赖业务模块，以及其他包依赖 Web demo。ArchUnit 同时检查包内外的依赖方向和包间、模块间的循环。类直接放在所属层，职责需要进一步分组时再建子包。迁移自早期版本时，请按上图更新 Java 导入和日志类别过滤条件。
 
 ### 新增业务模块
 

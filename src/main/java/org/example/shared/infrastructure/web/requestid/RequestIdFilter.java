@@ -15,6 +15,7 @@ import java.util.UUID;
 public class RequestIdFilter extends OncePerRequestFilter {
     public static final String HEADER_NAME = "X-Request-ID";
     public static final String MDC_KEY = "requestId";
+    // 保持请求属性键稳定，避免包迁移影响再分派及已有调用方。
     public static final String REQUEST_ATTRIBUTE = "org.example.config.RequestIdFilter.requestId";
 
     @Override

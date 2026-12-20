@@ -41,18 +41,16 @@ class ArchitectureTest {
     }
 
     private static boolean forbidden(String root, JavaClass origin, String to, String name) {
-        String source = origin.getName();
-        String from = origin.getPackageName();
-        if ((businessError(root, source) || origin.isAssignableTo(root + ".exception.ErrorCode"))
+        String from = origin.getPackageName() + ".";
+        String errors = root + ".shared.kernel.error.";
+        if ((from.startsWith(errors) || origin.isAssignableTo(errors + "ErrorCode"))
                 && (name.startsWith("java.util.Locale")
                         || name.startsWith("java.text.MessageFormat"))) return true;
-        boolean contract = businessError(root, name);
-        if (businessError(root, source)) return !(contract || pure(root, to));
-
         String modules = root + ".modules.";
-        if (from.startsWith(root + ".shared.kernel")) return !pure(root, to);
-        if (from.startsWith(root + ".shared.") || from.startsWith(root + ".exception"))
-            return to.startsWith(modules) || to.startsWith(root + ".config");
+        String demo = root + ".shared.infrastructure.web.demo.";
+        if (to.startsWith(demo) && !from.startsWith(demo)) return true;
+        if (from.startsWith(root + ".shared.kernel.")) return !pure(root, to);
+        if (from.startsWith(root + ".shared.")) return to.startsWith(modules);
         if (!from.startsWith(modules)) return false;
         String[] parts = from.substring(modules.length()).split("[.]");
         String own = modules + parts[0] + ".";
@@ -61,11 +59,9 @@ class ArchitectureTest {
         boolean api =
                 to.startsWith(modules)
                         && to.substring(modules.length()).matches("[^.]+[.]api([.].*)?");
-        if ((layer.equals("domain") || layer.equals("application")) && contract) return false;
         if (layer.equals("domain")) return !(to.startsWith(own + "domain.") || pure(root, to));
         if (layer.equals("api")) return !(local && api || pure(root, to));
         if (to.startsWith(modules) && !local) return !api;
-        if (to.startsWith(root + ".config")) return true;
         if (layer.equals("application")) {
             return !(pure(root, to)
                     || api
@@ -88,10 +84,8 @@ class ArchitectureTest {
         return true;
     }
 
-    private static boolean businessError(String root, String name) {
-        return name.equals(root + ".exception.ErrorCode")
-                || name.equals(root + ".exception.BusinessException")
-                || name.equals(root + ".exception.CommonError");
+    private static ArchRule packageCycles(String root) {
+        return slices().matching(root + ".(**)").should().beFreeOfCycles();
     }
 
     private static boolean pure(String root, String to) {
@@ -115,6 +109,15 @@ class ArchitectureTest {
                         .importPackages(root);
         assertTrue(
                 classes.stream().anyMatch(c -> c.getPackageName().startsWith(root + ".modules.")));
+        classes()
+                .should()
+                .resideInAnyPackage(root + ".shared..", root + ".modules..")
+                .orShould()
+                .haveFullyQualifiedName(root + ".Application")
+                .orShould()
+                .haveFullyQualifiedName(root + ".package-info")
+                .check(classes);
+        packageCycles(root).check(classes);
         boundaries(root).check(classes);
         cycles(root).check(classes);
     }
@@ -126,6 +129,10 @@ class ArchitectureTest {
         for (String pair :
                 new String[] {
                     "BadDomain HttpStatus",
+                    "BadKernel ErrorResponse",
+                    "BadDemoClient Demo",
+                    "BadDemoUse Demo",
+                    "CycleDomain CycleService",
                     "BusinessException HttpStatus",
                     "BadResponse ErrorResponse",
                     "BadService Store",
@@ -141,7 +148,14 @@ class ArchitectureTest {
                     violations);
         }
         assertFalse(violations.contains("GoodConsumer"), violations);
-        assertFalse(violations.contains("GoodDomain"), violations);
+        for (String valid :
+                new String[] {"GoodDomain", "GoodApplication", "GoodWeb", "GoodStore"}) {
+            assertTrue(fixtures.stream().anyMatch(c -> c.getSimpleName().equals(valid)));
+            assertFalse(violations.contains(valid), violations);
+        }
+        String packages =
+                packageCycles("fixtures").evaluate(fixtures).getFailureReport().toString();
+        assertTrue(packages.contains("CycleService") && packages.contains("CycleDomain"), packages);
         String cycle = cycles("fixtures").evaluate(fixtures).getFailureReport().toString();
         assertTrue(cycle.contains("GoodConsumer") && cycle.contains("ReverseConsumer"), cycle);
     }
