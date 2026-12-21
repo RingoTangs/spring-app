@@ -3,14 +3,16 @@ package org.example.infrastructure;
 import org.example.domain.inventory.Inventory;
 import org.example.domain.inventory.InventoryRepository;
 import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Repository;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Profile("dev")
-@org.springframework.stereotype.Repository
+@Repository
 public class InMemoryInventoryRepository implements InventoryRepository {
-    private final java.util.Map<String, Inventory> stock =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, Inventory> stock = new ConcurrentHashMap<>();
 
     @Override
     public void save(Inventory inventory) {

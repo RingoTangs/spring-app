@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.net.URI;
+import java.util.Objects;
 import java.util.UUID;
 
 @Profile("dev")
@@ -55,9 +57,9 @@ public class OrderController {
             @jakarta.validation.Valid @RequestBody CreateOrderRequest request) {
         Order order =
                 service.create(
-                        java.util.Objects.requireNonNull(request.productId()),
-                        java.util.Objects.requireNonNull(request.quantity()));
-        return ResponseEntity.created(java.net.URI.create("orders/" + order.id()))
+                        Objects.requireNonNull(request.productId()),
+                        Objects.requireNonNull(request.quantity()));
+        return ResponseEntity.created(URI.create("orders/" + order.id()))
                 .body(OrderResponse.from(order));
     }
 

@@ -19,8 +19,9 @@ public class InventoryApplicationService {
     }
 
     public Inventory initialize(String productId, int quantity) {
-        if (findByProductId(productId).isPresent())
+        if (findByProductId(productId).isPresent()) {
             throw BusinessException.of(InventoryError.ALREADY_EXISTS);
+        }
         Inventory inventory = new Inventory(productId, quantity);
         repository.save(inventory);
         return inventory;

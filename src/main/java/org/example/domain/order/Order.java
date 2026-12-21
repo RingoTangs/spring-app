@@ -24,9 +24,12 @@ public final class Order {
 
     private Order(UUID id, String productId, int quantity, Status status) {
         this.id = Objects.requireNonNull(id);
-        if (productId.isBlank() || quantity < 1)
+        if (productId.isBlank() || quantity < 1) {
             throw new IllegalArgumentException("Invalid order");
-        if (quantity > MAX_QUANTITY) throw BusinessException.of(OrderError.QUANTITY_EXCEEDED);
+        }
+        if (quantity > MAX_QUANTITY) {
+            throw BusinessException.of(OrderError.QUANTITY_EXCEEDED);
+        }
         this.productId = productId;
         this.quantity = quantity;
         this.status = status;
@@ -41,7 +44,9 @@ public final class Order {
     }
 
     private Order transition(Status next) {
-        if (status != Status.PENDING) throw BusinessException.of(OrderError.INVALID_STATE);
+        if (status != Status.PENDING) {
+            throw BusinessException.of(OrderError.INVALID_STATE);
+        }
         return new Order(id, productId, quantity, next);
     }
 

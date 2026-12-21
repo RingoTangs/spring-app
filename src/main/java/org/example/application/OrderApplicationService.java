@@ -5,12 +5,13 @@ import org.example.domain.order.OrderRepository;
 import org.example.shared.BusinessException;
 import org.example.shared.CommonError;
 import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
 
 import java.util.Optional;
 import java.util.UUID;
 
 @Profile("dev")
-@org.springframework.stereotype.Service
+@Service
 public class OrderApplicationService {
     private final OrderRepository repository;
 

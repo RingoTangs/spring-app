@@ -3,15 +3,17 @@ package org.example.infrastructure;
 import org.example.domain.order.Order;
 import org.example.domain.order.OrderRepository;
 import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Repository;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Profile("dev")
-@org.springframework.stereotype.Repository
+@Repository
 public class InMemoryOrderRepository implements OrderRepository {
-    private final java.util.Map<UUID, Order> orders =
-            new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<UUID, Order> orders = new ConcurrentHashMap<>();
 
     @Override
     public void save(Order order) {
