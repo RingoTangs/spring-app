@@ -54,7 +54,9 @@ Unified error responses contain only `code` and `message`:
 
 REST clients use the stable `code` for decisions and translate it for users. The default English `message` is for human readers only. Neither `Accept-Language` nor the JVM locale changes the response. Email, notifications and reports may use their own localization when needed.
 
-Keep `ErrorCode`, `BusinessException` and `CommonError` independent of frameworks. Define business errors in Domain with `getCode()` and a safe English `getMessage()`. Use `BusinessException.of(error)` for common errors. Map business errors to HTTP status explicitly in controller using `WebErrorResponses.of`. The global handler treats unmapped business error types as 500 `COMMON_INTERNAL_SERVER_ERROR`. Never expose exception text, validation details, SQL or stack traces.
+Each `ErrorCode` defines a stable `getCode()`, a safe English `getMessage()` and a non-null `getHttpStatus()`. The only Spring type allowed in shared and domain is `org.springframework.http.HttpStatus`, limited to the error contract, error definitions and the null check in `BusinessException`. This provides type safety without a separate status map. Domain operations never inspect HTTP status or depend on the Spring container.
+
+`WebExceptionHandler` handles every `BusinessException`. Use only 4xx statuses for business errors. Other statuses indicate a configuration failure, logged once at ERROR with a sanitized stack trace. The response is 500 `COMMON_INTERNAL_SERVER_ERROR`. Reserve that definition for system failures. Never expose exception text, validation details, SQL or stack traces.
 
 The server generates a Request ID and returns it in `X-Request-ID` for successful responses and errors handled by the application. Use this header to correlate existing logs; client-provided IDs are ignored. It is not an authentication credential. Cross-origin browser clients require this header to be exposed under the application's CORS policy.
 
@@ -82,9 +84,9 @@ org.example
 │   └── inventory    Inventory, InventoryError, InventoryRepository
 ├── application      OrderApplicationService, InventoryApplicationService, CheckoutApplicationService
 ├── controller       ExampleController, OrderController, InventoryController, CheckoutController,
-│                    OrderResponse, ExampleBusinessExceptionHandler
+│                    OrderResponse
 ├── infrastructure   InMemoryOrderRepository, InMemoryInventoryRepository
-└── framework        ErrorResponse, RequestError, WebErrorResponses, WebExceptionHandler,
+└── framework        ErrorResponse, RequestError, WebExceptionHandler,
                      WebExceptionFallbackConfiguration, RequestIdFilter,
                      RequestIdConfiguration, StartupLogger
 ```
@@ -93,20 +95,20 @@ Each layer may reference itself and the listed project packages. Cycles are forb
 
 | Package | Responsibility | Allowed dependencies |
 |---|---|---|
-| shared | Pure Java contracts and common errors | None |
+| shared | Shared contracts and common errors | None |
 | domain | Business invariants, domain errors and repository interfaces | shared |
 | application | Use cases and transaction boundaries | domain, shared |
-| controller | HTTP validation, DTOs and business error mapping | application, domain, framework, shared |
+| controller | HTTP validation and DTOs | application, domain, framework, shared |
 | infrastructure | Repository implementations and external adapters | application, domain, framework, shared |
 | framework | Global HTTP errors, request IDs, logging and Spring configuration | shared |
 
 ### Add a use case
 
-1. Put business rules and storage contracts in domain. Keep shared and domain independent of Spring, HTTP and databases.
+1. Put business rules and storage contracts in domain. Keep Spring mechanisms and database access out of business logic.
 2. Coordinate loading and saving in application. Spring injects InMemoryOrderRepository through OrderRepository. Use `@Service` and transaction annotations where needed. Simple use cases can take parameters and return domain objects. Keep persistence and third-party DTOs in infrastructure.
 3. Validate input and map results to HTTP DTOs in controller. Prefer nested public records. Use standalone DTOs only when shared by controllers. Never expose entities directly or call repositories or mappers from controllers.
-4. Throw `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` for the order limit. The dev-only ExampleBusinessExceptionHandler maps it to 422 and delegates other errors to `WebErrorResponses.from`. Framework handles common errors and safe fallback responses.
-5. Add unit and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production classes, the dependency matrix and cycles. Layers may be empty. To remove demos, delete all demo controllers, their advice and DTOs, both domains, services and adapters and their tests. Remove demo references and OpenAPI assertions from profile, validation and error-code tests. Keep shared framework checks.
+4. Throw `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` for the order limit. The enum declares `HttpStatus.UNPROCESSABLE_CONTENT` and the global handler returns 422.
+5. Add unit and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production classes, the dependency matrix and cycles. Layers may be empty. To remove demos, delete all demo controllers, their DTOs, both domains, services and adapters and their tests. Remove demo references and OpenAPI assertions from profile, validation and error-code tests. Keep shared framework checks.
 
 ### Domain behavior and orchestration
 

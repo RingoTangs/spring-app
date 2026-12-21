@@ -11,6 +11,7 @@ public class BusinessException extends RuntimeException {
     private BusinessException(ErrorCode error) {
         super(Objects.requireNonNull(error.getMessage(), "message must not be null"));
         Objects.requireNonNull(error.getCode(), "code must not be null");
+        Objects.requireNonNull(error.getHttpStatus(), "httpStatus must not be null");
         this.error = error;
     }
 

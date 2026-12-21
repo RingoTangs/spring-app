@@ -45,10 +45,12 @@ public class WebExceptionFallbackConfiguration implements WebMvcConfigurer {
             return null;
         }
         try {
-            var error = WebErrorResponses.from(CommonError.INTERNAL_SERVER_ERROR);
-            byte[] body = objectMapper.writeValueAsBytes(error.getBody());
+            var error = CommonError.INTERNAL_SERVER_ERROR;
+            byte[] body =
+                    objectMapper.writeValueAsBytes(
+                            new ErrorResponse(error.getCode(), error.getMessage()));
             response.resetBuffer();
-            response.setStatus(error.getStatusCode().value());
+            response.setStatus(error.getHttpStatus().value());
             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setContentLength(body.length);

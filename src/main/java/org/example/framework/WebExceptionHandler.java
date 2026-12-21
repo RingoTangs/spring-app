@@ -2,8 +2,11 @@ package org.example.framework;
 
 import org.example.shared.BusinessException;
 import org.example.shared.CommonError;
+import org.example.shared.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BindException;
@@ -21,31 +24,31 @@ public class WebExceptionHandler {
 
     @ExceptionHandler(BindException.class)
     public ResponseEntity<ErrorResponse> handleValidation(BindException exception) {
-        return WebErrorResponses.from(RequestError.VALIDATION_FAILED);
+        return errorResponse(RequestError.VALIDATION_FAILED);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleMissingParameter(
             MissingServletRequestParameterException exception) {
-        return WebErrorResponses.from(RequestError.MISSING_PARAMETER);
+        return errorResponse(RequestError.MISSING_PARAMETER);
     }
 
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ErrorResponse> handleMissingHeader(
             MissingRequestHeaderException exception) {
-        return WebErrorResponses.from(RequestError.MISSING_HEADER);
+        return errorResponse(RequestError.MISSING_HEADER);
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleInvalidParameterType(
             MethodArgumentTypeMismatchException exception) {
-        return WebErrorResponses.from(RequestError.INVALID_PARAMETER_TYPE);
+        return errorResponse(RequestError.INVALID_PARAMETER_TYPE);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleInvalidRequestBody(
             HttpMessageNotReadableException exception) {
-        return WebErrorResponses.from(RequestError.INVALID_REQUEST_BODY);
+        return errorResponse(RequestError.INVALID_REQUEST_BODY);
     }
 
     @ExceptionHandler(HandlerMethodValidationException.class)
@@ -53,13 +56,36 @@ public class WebExceptionHandler {
             HandlerMethodValidationException exception) {
         if (exception.isForReturnValue()) {
             log.error("Controller return value validation failed", exception);
-            return WebErrorResponses.from(CommonError.INTERNAL_SERVER_ERROR);
+            return errorResponse(CommonError.INTERNAL_SERVER_ERROR);
         }
-        return WebErrorResponses.from(RequestError.VALIDATION_FAILED);
+        return errorResponse(RequestError.VALIDATION_FAILED);
     }
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException exception) {
-        return WebErrorResponses.from(exception.getError());
+        ErrorCode error = exception.getError();
+        HttpStatus status = error.getHttpStatus();
+        if (status == null || !status.is4xxClientError()) {
+            // Keep the original throw site without logging untrusted messages or causes.
+            var failure = new IllegalStateException("Business error requires a 4xx HTTP status");
+            failure.setStackTrace(exception.getStackTrace());
+            log.error(
+                    "Invalid business error configuration: type={}, status={}",
+                    error.getClass().getName(),
+                    status,
+                    failure);
+            return errorResponse(CommonError.INTERNAL_SERVER_ERROR);
+        }
+        return response(status, error);
+    }
+
+    private ResponseEntity<ErrorResponse> errorResponse(ErrorCode error) {
+        return response(error.getHttpStatus(), error);
+    }
+
+    private ResponseEntity<ErrorResponse> response(HttpStatus status, ErrorCode error) {
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new ErrorResponse(error.getCode(), error.getMessage()));
     }
 }

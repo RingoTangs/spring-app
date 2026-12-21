@@ -7,9 +7,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import org.example.application.OrderApplicationService;
+import org.example.framework.WebExceptionHandler;
 import org.example.shared.BusinessException;
 import org.example.shared.ErrorCode;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -113,12 +115,16 @@ class OrderControllerTest {
     }
 
     @Test
-    void unmappedOrderFailureIsSafe() throws Exception {
+    void invalidOrderErrorStatusIsSafe() throws Exception {
         var service = mock(OrderApplicationService.class);
         when(service.findById(any()))
                 .thenThrow(
                         BusinessException.of(
                                 new ErrorCode() {
+                                    public HttpStatus getHttpStatus() {
+                                        return HttpStatus.OK;
+                                    }
+
                                     public String getCode() {
                                         return "UNKNOWN";
                                     }
@@ -128,7 +134,7 @@ class OrderControllerTest {
                                     }
                                 }));
         MockMvcBuilders.standaloneSetup(new OrderController(service))
-                .setControllerAdvice(new ExampleBusinessExceptionHandler())
+                .setControllerAdvice(new WebExceptionHandler())
                 .build()
                 .perform(get("/examples/orders/" + UUID.randomUUID()))
                 .andExpect(status().isInternalServerError())

@@ -54,7 +54,9 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 客户端依据稳定的 `code` 进行业务判断并自行实现国际化。`message` 是供人阅读的默认英文描述，不作为判断依据。`Accept-Language` 和 JVM Locale 均不改变响应。邮件、通知和报表等业务场景可按需引入国际化。
 
-`ErrorCode`、`BusinessException` 和 `CommonError` 保持框架独立。业务错误在 Domain 定义，通过 `getCode()` 和 `getMessage()` 提供错误码和安全的英文描述。通用错误使用 `BusinessException.of(error)`。业务错误由 controller 通过 `WebErrorResponses.of` 显式映射 HTTP 状态。全局处理器对未映射的业务错误类型返回 500 `COMMON_INTERNAL_SERVER_ERROR`。禁止暴露异常原文、校验细节、SQL 或堆栈。
+每个 `ErrorCode` 定义稳定的 `getCode()`、安全的英文 `getMessage()` 和非空的 `getHttpStatus()`。shared 和 domain 仅允许使用 Spring 的 `org.springframework.http.HttpStatus`，用于错误契约、错误定义和 `BusinessException` 非空检查。这个取舍让状态具有类型约束，新增错误无需维护映射表。领域操作不判断 HTTP 状态，也不依赖 Spring 容器。
+
+`WebExceptionHandler` 统一处理 `BusinessException`。正常业务错误只能使用 4xx。其他状态属于配置错误，记录一次带安全堆栈的 ERROR 日志并返回 500 `COMMON_INTERNAL_SERVER_ERROR`。该公共错误仅供系统兜底使用。禁止向客户端暴露异常原文、校验细节、SQL 或堆栈。
 
 服务端生成 Request ID，通过成功响应及应用处理的错误响应头 `X-Request-ID` 返回，用于关联已有日志；客户端传入的 ID 不被信任。它不是身份凭证。浏览器跨域读取时，需按应用的 CORS 策略暴露该响应头。
 
@@ -82,9 +84,9 @@ org.example
 │   └── inventory    Inventory, InventoryError, InventoryRepository
 ├── application      OrderApplicationService, InventoryApplicationService, CheckoutApplicationService
 ├── controller       ExampleController, OrderController, InventoryController, CheckoutController,
-│                    OrderResponse, ExampleBusinessExceptionHandler
+│                    OrderResponse
 ├── infrastructure   InMemoryOrderRepository, InMemoryInventoryRepository
-└── framework        ErrorResponse, RequestError, WebErrorResponses, WebExceptionHandler,
+└── framework        ErrorResponse, RequestError, WebExceptionHandler,
                      WebExceptionFallbackConfiguration, RequestIdFilter,
                      RequestIdConfiguration, StartupLogger
 ```
@@ -93,20 +95,20 @@ org.example
 
 | 包 | 职责 | 允许依赖 |
 |---|---|---|
-| shared | 纯 Java 公共契约和通用错误 | 无 |
+| shared | 公共契约和通用错误 | 无 |
 | domain | 业务不变量、领域错误和仓储接口 | shared |
 | application | 用例编排和事务边界 | domain, shared |
-| controller | HTTP 校验、DTO 和业务错误映射 | application, domain, framework, shared |
+| controller | HTTP 校验与 DTO | application, domain, framework, shared |
 | infrastructure | 仓储实现和外部适配器 | application, domain, framework, shared |
 | framework | 全局 HTTP 错误、请求 ID、日志和 Spring 配置 | shared |
 
 ### 新增用例
 
-1. 在 domain 定义业务规则和仓储契约。shared 和 domain 保持独立，不依赖 Spring、HTTP 和数据库。
+1. 在 domain 定义业务规则和仓储契约。业务逻辑不依赖 Spring 机制和数据库。
 2. 在 application 编排加载和保存。Spring 通过 OrderRepository 注入 InMemoryOrderRepository。按需使用 `@Service` 和事务注解。简单用例可直接接收参数并返回领域对象。持久化对象与第三方 DTO 放在 infrastructure。
 3. 在 controller 校验输入并转换为 HTTP DTO，优先使用内部 public record。仅在跨控制器复用时创建独立 DTO。禁止直接返回实体或从控制器调用仓储及 Mapper。
-4. 订单超限抛出 `BusinessException.of(OrderError.QUANTITY_EXCEEDED)`。仅 dev 注册的 ExampleBusinessExceptionHandler将其映射为 422，其他错误交给 `WebErrorResponses.from`。framework 负责通用错误和安全兜底。
-5. 补充单元测试和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码、依赖矩阵和循环。允许空层。移除示例时，删除示例控制器、对应的异常处理器和 DTO、两个领域、应用服务及适配器和对应测试，清理环境、校验和错误码测试中的示例引用及 OpenAPI 断言，保留通用框架检查。
+4. 使用 `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` 抛出超限错误。该枚举项声明 `HttpStatus.UNPROCESSABLE_CONTENT`，全局处理器据此返回 422。
+5. 补充单元测试和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码、依赖矩阵和循环。允许空层。移除示例时，删除示例控制器、对应的 DTO、两个领域、应用服务及适配器和对应测试，清理环境、校验和错误码测试中的示例引用及 OpenAPI 断言，保留通用框架检查。
 
 ### 领域行为与业务编排
 

@@ -15,6 +15,7 @@ import com.tngtech.archunit.lang.ArchRule;
 
 import org.example.Application;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import java.util.List;
 
@@ -71,8 +72,23 @@ class ArchitectureTest {
                         .that()
                         .resideInAnyPackage(shared, domain)
                         .should()
-                        .onlyDependOnClassesThat()
-                        .resideInAnyPackage(shared, domain, "java..", "org.jspecify.annotations"),
+                        .onlyDependOnClassesThat(
+                                JavaClass.Predicates.resideInAnyPackage(
+                                                shared,
+                                                domain,
+                                                "java..",
+                                                "org.jspecify.annotations")
+                                        .or(JavaClass.Predicates.type(HttpStatus.class))),
+                noClasses()
+                        .that()
+                        .resideInAnyPackage(shared, domain)
+                        .and()
+                        .areNotAssignableTo(shared + ".ErrorCode")
+                        .and()
+                        .doNotHaveFullyQualifiedName(shared + ".BusinessException")
+                        .should()
+                        .dependOnClassesThat()
+                        .haveFullyQualifiedName(HttpStatus.class.getName()),
                 noClasses()
                         .that()
                         .resideInAnyPackage(shared, domain, app, web)
@@ -155,6 +171,25 @@ class ArchitectureTest {
             assertTrue(violations.contains(bad), bad + " missing from " + violations);
         }
         assertTrue(violations.contains("Cycle detected"), violations);
+        for (String dependency :
+                List.of(
+                        "BadDomain HttpStatus",
+                        "BadSharedWeb ResponseEntity",
+                        "BadWeb ResponseEntity",
+                        "BadStatus HttpStatusCode",
+                        "BadBean Service",
+                        "BadContext ApplicationContext",
+                        "BadServlet ServletRequest")) {
+            var pair = dependency.split(" ");
+            assertTrue(
+                    violations
+                            .lines()
+                            .anyMatch(
+                                    line ->
+                                            line.contains(pair[0] + ".")
+                                                    && line.contains("." + pair[1] + ">")),
+                    dependency + " missing from " + violations);
+        }
     }
 
     @Test
@@ -163,6 +198,8 @@ class ArchitectureTest {
                 new ClassFileImporter()
                         .importClasses(
                                 fixtures.shared.Value.class,
+                                fixtures.shared.ErrorCode.class,
+                                fixtures.domain.order.SampleError.class,
                                 fixtures.domain.order.Repository.class,
                                 fixtures.domain.inventory.Stock.class,
                                 fixtures.application.UseCase.class,

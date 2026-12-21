@@ -22,6 +22,7 @@ import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -89,10 +90,28 @@ class WebExceptionHandlerTest {
             throw BusinessException.of(CommonError.NOT_FOUND);
         }
 
-        @GetMapping("/test/unmapped")
-        String unmapped() {
+        @GetMapping("/test/null-status")
+        String nullStatus() {
+            throw BusinessException.of(new CustomError("INVALID", "Private details", null));
+        }
+
+        @GetMapping("/test/custom")
+        String custom() {
+            throw BusinessException.of(
+                    new CustomError("CUSTOM_GONE", "Item expired", HttpStatus.GONE));
+        }
+
+        private record CustomError(String getCode, String getMessage, HttpStatus getHttpStatus)
+                implements ErrorCode {}
+
+        @GetMapping("/test/misconfigured")
+        String misconfigured(@RequestParam(defaultValue = "OK") HttpStatus status) {
             throw BusinessException.of(
                     new ErrorCode() {
+                        public HttpStatus getHttpStatus() {
+                            return status;
+                        }
+
                         public String getCode() {
                             return "COMMON_NOT_FOUND";
                         }
@@ -188,7 +207,9 @@ class WebExceptionHandlerTest {
                 "Required request parameter is missing");
         for (String path :
                 new String[] {
-                    "/test/unexpected-error", "/test/plain-text-unexpected-error", "/test/unmapped"
+                    "/test/unexpected-error",
+                    "/test/plain-text-unexpected-error",
+                    "/test/misconfigured"
                 }) {
             assertStable(
                     path, language, 500, "COMMON_INTERNAL_SERVER_ERROR", "Internal server error");
@@ -342,5 +363,75 @@ class WebExceptionHandlerTest {
                         .andReturn()
                         .getResponse();
         assertNotNull(response.getHeader(RequestIdFilter.HEADER_NAME));
+    }
+
+    @Test
+    void rejectsNullStatusSafely() throws Exception {
+        assertStable(
+                "/test/null-status",
+                "zh-CN",
+                500,
+                "COMMON_INTERNAL_SERVER_ERROR",
+                "Internal server error");
+    }
+
+    @Test
+    void acceptsCustomClientErrorWithoutRegistration() throws Exception {
+        assertStable("/test/custom", "zh-CN", 410, "CUSTOM_GONE", "Item expired");
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(
+            value = HttpStatus.class,
+            names = {"CONTINUE", "OK", "FOUND", "INTERNAL_SERVER_ERROR", "BAD_GATEWAY"})
+    void invalidBusinessStatusLogsOneSafeStack(HttpStatus invalid) throws Exception {
+        Logger handler = (Logger) LoggerFactory.getLogger(WebExceptionHandler.class);
+        Logger fallback = (Logger) LoggerFactory.getLogger(WebExceptionFallbackConfiguration.class);
+        ListAppender<ILoggingEvent> events =
+                new ListAppender<>() {
+                    @Override
+                    protected void append(ILoggingEvent event) {
+                        event.prepareForDeferredProcessing();
+                        super.append(event);
+                    }
+                };
+        events.start();
+        handler.addAppender(events);
+        fallback.addAppender(events);
+        try {
+            var result =
+                    mockMvc.perform(get("/test/misconfigured").param("status", invalid.name()))
+                            .andExpect(status().isInternalServerError())
+                            .andExpect(
+                                    content()
+                                            .json(
+"""
+{"code":"COMMON_INTERNAL_SERVER_ERROR","message":"Internal server error"}
+""",
+                                                    org.springframework.test.json.JsonCompareMode
+                                                            .STRICT))
+                            .andReturn();
+            assertEquals(1, events.list.size());
+            var event = events.list.getFirst();
+            assertEquals(Level.ERROR, event.getLevel());
+            assertEquals(
+                    result.getResponse().getHeader("X-Request-ID"),
+                    event.getMDCPropertyMap().get("requestId"));
+            assertFalse(event.getFormattedMessage().contains("private_data"));
+            var stack = event.getThrowableProxy();
+            assertNotNull(stack);
+            assertFalse(stack.getMessage().contains("private_data"));
+            assertTrue(
+                    java.util.Arrays.stream(stack.getStackTraceElementProxyArray())
+                            .anyMatch(
+                                    frame ->
+                                            frame.getStackTraceElement()
+                                                    .getMethodName()
+                                                    .equals("misconfigured")));
+        } finally {
+            handler.detachAppender(events);
+            fallback.detachAppender(events);
+            events.stop();
+        }
     }
 }

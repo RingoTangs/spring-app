@@ -94,8 +94,7 @@ class ApplicationTest {
                     "checkoutController",
                     "inventoryApplicationService",
                     "checkoutApplicationService",
-                    "inMemoryInventoryRepository",
-                    "exampleBusinessExceptionHandler"
+                    "inMemoryInventoryRepository"
                 }) assertTrue(!context.containsBean(bean));
         mockMvc.perform(post("/examples/orders").contentType("application/json").content("{}"))
                 .andExpect(status().isNotFound());
