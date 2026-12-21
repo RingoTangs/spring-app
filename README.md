@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md)
 
 A lightweight Spring Boot REST API template with common backend foundations, without prescribing a database, authentication system, or deployment architecture.
 
-**Stack:** Java 21 · Spring Boot 4.1.1 · Maven Wrapper 3.9.15
+**Stack:** Java 21 · Spring Boot 4.1.4 · Maven Wrapper 3.9.15
 
 ## Core Features
 
