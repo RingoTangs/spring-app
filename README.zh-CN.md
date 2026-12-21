@@ -62,6 +62,29 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 详细开发与日志规范见 [AGENTS.md](AGENTS.md)。提交代码或创建 PR 前运行 `./mvnw clean verify`；CI 在 main push、目标为 main 的 PR 及手动触发时执行相同检查。
 
+### MVC 错误与人工冒烟检查
+
+业务资源缺失使用 `COMMON_NOT_FOUND`。下表适用于 MVC 处理的请求错误。客户端拒绝 JSON 时，406 可为空响应体。容器错误、MVC 之外的异常和已提交的响应不保证使用此格式。
+
+| HTTP | code | message |
+|---|---|---|
+| 404 | REQUEST_NOT_FOUND | Request resource not found |
+| 405 | REQUEST_METHOD_NOT_ALLOWED | Request method not allowed |
+| 406 | REQUEST_NOT_ACCEPTABLE | Requested media type is not acceptable |
+| 415 | REQUEST_UNSUPPORTED_MEDIA_TYPE | Unsupported media type |
+
+在 dev 环境执行以下命令，依次检查业务 404、路径 404、405 和 Allow、406、415 和 Accept，以及安全的 500。检查 X-Request-ID，只有最后一个请求应记录 ERROR 堆栈。default 和 prod 下确认 /examples/success 和 /v3/api-docs 返回 404。
+
+```bash
+base=http://localhost:8080
+curl -i "$base/examples/business-error"
+curl -i "$base/missing"
+curl -i -X POST "$base/examples/success"
+curl -i -H 'Accept: text/plain' "$base/examples/success"
+curl -i -H 'Content-Type: text/plain' -d '{}' "$base/examples/orders"
+curl -i "$base/examples/unexpected-error"
+```
+
 ## 从模板创建项目
 
 1. 仓库已启用模板功能时，使用 GitHub 的 **Use this template**，或将代码复制到新仓库。
@@ -70,6 +93,10 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 4. 执行 `./mvnw clean verify`，再以目标 Profile 启动检查。本仓库不会自动重命名项目。
 
 数据库、认证授权、缓存、消息队列、审计存储、Docker 部署及分布式追踪由实际业务按需引入，模板未内置这些组件。
+
+### 移除原始示例
+
+在添加自己的业务代码前，保留 Application、shared、framework 和资源配置。可整体删除 domain、application、controller、infrastructure 和对应的两个领域测试，清理空目录。运行 `./mvnw clean verify` 并启动 dev，确认示例路径返回 404 且 OpenAPI 仍可加载。新增领域时按需恢复包并添加 `@NullMarked`。
 
 ## 轻量级分层单体
 

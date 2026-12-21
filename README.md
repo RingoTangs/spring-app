@@ -62,6 +62,29 @@ The server generates a Request ID and returns it in `X-Request-ID` for successfu
 
 See [AGENTS.md](AGENTS.md) for development and logging conventions. Run `./mvnw clean verify` before committing or opening a PR; CI runs the same checks on main pushes, PRs targeting main, and manual dispatch.
 
+### MVC errors and manual smoke checks
+
+Missing business resources use `COMMON_NOT_FOUND`. The table covers MVC request errors. A 406 may have an empty body when the client rejects JSON. Container errors, failures outside MVC and committed responses may use other formats.
+
+| HTTP | code | message |
+|---|---|---|
+| 404 | REQUEST_NOT_FOUND | Request resource not found |
+| 405 | REQUEST_METHOD_NOT_ALLOWED | Request method not allowed |
+| 406 | REQUEST_NOT_ACCEPTABLE | Requested media type is not acceptable |
+| 415 | REQUEST_UNSUPPORTED_MEDIA_TYPE | Unsupported media type |
+
+In dev check business 404, route 404, 405 with Allow, 406, 415 with Accept and safe 500 in order. Check X-Request-ID on each response. Only the last request should log an ERROR stack. In default and prod verify /examples/success and /v3/api-docs return 404.
+
+```bash
+base=http://localhost:8080
+curl -i "$base/examples/business-error"
+curl -i "$base/missing"
+curl -i -X POST "$base/examples/success"
+curl -i -H 'Accept: text/plain' "$base/examples/success"
+curl -i -H 'Content-Type: text/plain' -d '{}' "$base/examples/orders"
+curl -i "$base/examples/unexpected-error"
+```
+
 ## Create a Project from This Template
 
 1. Use GitHub's **Use this template** option when enabled, or copy the code into a new repository.
@@ -70,6 +93,10 @@ See [AGENTS.md](AGENTS.md) for development and logging conventions. Run `./mvnw 
 4. Run `./mvnw clean verify`, then start with the intended profile and check its behavior. This repository does not automatically rename your project.
 
 Add databases, authentication/authorization, caches, messaging, audit storage, Docker deployment, and distributed tracing only as required by your business; these are not bundled with the template.
+
+### Remove the original demos
+
+Before adding your own business code, keep Application, shared, framework and resources. Delete domain, application, controller, infrastructure and both demo domain tests, including empty directories. Run `./mvnw clean verify` and start dev. Verify example routes return 404 and OpenAPI still loads. Recreate packages as needed with `@NullMarked`.
 
 ## Lightweight layered monolith
 

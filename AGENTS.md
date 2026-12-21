@@ -21,9 +21,11 @@ The default port is 8080. `ExampleController` is registered only with the `dev` 
 
 Use Spotless with the pinned Google Java Format AOSP style: four-space indentation, opening braces on the declaration line, PascalCase class names, camelCase methods and fields, and lowercase package names. Use two-space YAML indentation. `.editorconfig` requires UTF-8, LF endings, and a final newline. Spotless controls Java layout and import ordering; run `./mvnw spotless:apply` before submitting changes. Formatting checks run during `verify`. No separate lint plugin is configured. Keep startup logic in components rather than expanding `Application.main`. Let the Boot parent manage dependency versions; declare additional library versions in POM properties.
 
+Use imports unless simple names conflict. Always use braces for conditionals and loops.
+
 ## Testing Guidelines
 
-Keep the suite limited to OrderTest and InventoryTest under the matching domain packages. Use plain JUnit Jupiter without Spring, mocks or shared fixtures. Separate arrange, act and assert with blank lines. Focus each test on one observable behavior. Parameterize boundary inputs that share the same assertions. Check domain errors and unchanged original state where relevant. Run `./mvnw clean verify` before submitting changes.
+Keep the template suite limited to OrderTest and InventoryTest under the matching domain packages. Use plain JUnit Jupiter without Spring, mocks or shared fixtures. Separate arrange, act and assert with blank lines. Focus each test on one observable behavior. Parameterize boundary inputs that share the same assertions. Check domain errors and unchanged original state where relevant. Run `./mvnw clean verify` before submitting changes.
 
 ## Commit & Pull Request Guidelines
 
@@ -64,6 +66,29 @@ REST clients use the stable `code` for decisions and translate it for users. The
 Each `ErrorCode` defines a stable `getCode()`, a safe English `getMessage()` and a non-null `getHttpStatus()`. The only Spring type allowed in shared and domain is `org.springframework.http.HttpStatus`, limited to the error contract, error definitions and the null check in `BusinessException`. This provides type safety without a separate status map. Domain operations never inspect HTTP status or depend on the Spring container.
 
 `WebExceptionHandler` handles MVC binding and validation errors first. `BusinessExceptionHandler` handles `BusinessException`. Use only 4xx statuses for business errors. Other statuses indicate a configuration failure, logged once at ERROR with a sanitized stack trace. The response is 500 `COMMON_INTERNAL_SERVER_ERROR`. Reserve that definition for system failures. Never expose exception text, validation details, SQL or stack traces.
+
+### MVC errors and manual smoke checks
+
+Missing business resources use `COMMON_NOT_FOUND`. The table covers MVC request errors. A 406 may have an empty body when the client rejects JSON. Container errors, failures outside MVC and committed responses may use other formats.
+
+| HTTP | code | message |
+|---|---|---|
+| 404 | REQUEST_NOT_FOUND | Request resource not found |
+| 405 | REQUEST_METHOD_NOT_ALLOWED | Request method not allowed |
+| 406 | REQUEST_NOT_ACCEPTABLE | Requested media type is not acceptable |
+| 415 | REQUEST_UNSUPPORTED_MEDIA_TYPE | Unsupported media type |
+
+In dev check business 404, route 404, 405 with Allow, 406, 415 with Accept and safe 500 in order. Check X-Request-ID on each response. Only the last request should log an ERROR stack. In default and prod verify /examples/success and /v3/api-docs return 404.
+
+```bash
+base=http://localhost:8080
+curl -i "$base/examples/business-error"
+curl -i "$base/missing"
+curl -i -X POST "$base/examples/success"
+curl -i -H 'Accept: text/plain' "$base/examples/success"
+curl -i -H 'Content-Type: text/plain' -d '{}' "$base/examples/orders"
+curl -i "$base/examples/unexpected-error"
+```
 
 ## Template Scope
 
@@ -149,3 +174,9 @@ curl "$base/inventory?productId=BOOK-001"
 ./mvnw clean verify
 java -jar target/spring-app-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
 ```
+
+### Remove the original demos
+
+Before adding your own business code, keep Application, shared, framework and resources. Delete domain, application, controller, infrastructure and both demo domain tests, including empty directories. Run `./mvnw clean verify` and start dev. Verify example routes return 404 and OpenAPI still loads. Recreate packages as needed with `@NullMarked`.
+
+Review weekly Maven and GitHub Actions updates manually. Recheck version overrides when upgrading Boot.
