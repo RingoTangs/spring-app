@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.4</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -27,17 +27,17 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <!-- 构建环境检查插件版本。 -->
-        <maven-enforcer.version>3.6.3</maven-enforcer.version>
+        <maven-enforcer.version>3.7.0</maven-enforcer.version>
         <!-- 修复 CVE-2026-142546、142547 和 150521，Boot 管理版本跟进后移除。 -->
         <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
         <jackson-bom.version>3.1.10</jackson-bom.version>
         <!-- 保持 Logback 1.6.x，Boot 管理版本跟进后移除此覆盖。 -->
         <logback.version>1.6.10</logback.version>
         <!-- 项目显式声明的依赖版本，其他依赖优先由 Boot 管理。 -->
-        <jspecify.version>1.0.0</jspecify.version>
-        <springdoc.version>3.1.1</springdoc.version>
+        <jspecify.version>1.0.1</jspecify.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <!-- Java 格式化插件及格式化引擎版本。 -->
-        <spotless.version>3.10.4</spotless.version>
+        <spotless.version>3.12.0</spotless.version>
         <google-java-format.version>1.30.0</google-java-format.version>
     </properties>
 
