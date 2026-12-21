@@ -12,7 +12,7 @@ A lightweight Spring Boot REST API template with common backend foundations, wit
 - Unified error codes and BusinessException, with stable codes and default English messages.
 - Development-only Swagger UI and OpenAPI documentation.
 - SLF4J + Logback, production JSON console logs, and Request ID correlation.
-- JUnit, MockMvc, Spotless, and GitHub Actions CI.
+- JUnit Jupiter domain tests, Spotless, and GitHub Actions CI.
 
 ## Quick Start
 
@@ -66,14 +66,14 @@ See [AGENTS.md](AGENTS.md) for development and logging conventions. Run `./mvnw 
 
 1. Use GitHub's **Use this template** option when enabled, or copy the code into a new repository.
 2. Update project coordinates, `name`, and `description` in `pom.xml` (preserve the Boot parent), `spring.application.name` in `src/main/resources/application.yml`, and the `org.example` package. Rename source and test packages together, including imports and `package-info.java`; keep `Application` at an appropriate component-scan root.
-3. Replace or remove the dev examples as needed, updating related tests, OpenAPI assertions, and README content.
+3. Replace or remove the dev examples as needed, updating domain tests and README content.
 4. Run `./mvnw clean verify`, then start with the intended profile and check its behavior. This repository does not automatically rename your project.
 
 Add databases, authentication/authorization, caches, messaging, audit storage, Docker deployment, and distributed tracing only as required by your business; these are not bundled with the template.
 
 ## Lightweight layered monolith
 
-One Maven module produces one executable JAR for a single JVM. Use Package by Layer with lightweight DDD and Onion Architecture. Keep Application at the scan root. Use Package by Domain only inside domain. Create exactly one package level per domain and keep the other five layers flat. ArchUnit rejects direct cross-domain dependencies. Mark each package with JSpecify `@NullMarked`.
+One Maven module produces one executable JAR for a single JVM. Use Package by Layer with lightweight DDD and Onion Architecture. Keep Application at the scan root. Use Package by Domain only inside domain. Create exactly one package level per domain and keep the other five layers flat. Keep domains independent and review dependencies during code review. Mark each package with JSpecify `@NullMarked`.
 
 ```text
 org.example
@@ -108,7 +108,7 @@ Each layer may reference itself and the listed project packages. Cycles are forb
 2. Coordinate loading and saving in application. Spring injects InMemoryOrderRepository through OrderRepository. Use `@Service` and transaction annotations where needed. Simple use cases can take parameters and return domain objects. Keep persistence and third-party DTOs in infrastructure.
 3. Validate input and map results to HTTP DTOs in controller. Prefer nested public records. Use standalone DTOs only when shared by controllers. Never expose entities directly or call repositories or mappers from controllers.
 4. Throw `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` for the order limit. The enum declares `HttpStatus.UNPROCESSABLE_CONTENT` and the global handler returns 422.
-5. Add unit and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production classes, the dependency matrix and cycles. Layers may be empty. To remove demos, delete all demo controllers, their DTOs, both domains, services and adapters and their tests. Remove demo references and OpenAPI assertions from profile, validation and error-code tests. Keep shared framework checks.
+5. Run `./mvnw test` for the two JUnit Jupiter domain tests, `OrderTest` and `InventoryTest`. They cover order transitions, inventory changes and quantity limits without starting Spring. Review layer dependencies and cycles manually. When removing the demos, remove their controllers, DTOs, services, adapters, domains and tests together.
 
 ### Domain behavior and orchestration
 

@@ -23,7 +23,7 @@ Use Spotless with the pinned Google Java Format AOSP style: four-space indentati
 
 ## Testing Guidelines
 
-Use JUnit Jupiter, Spring Boot Test, and MockMvc. Name test classes `*Test` and use descriptive method names. Cover changed HTTP behavior and configuration behavior, particularly Swagger availability in default, `dev`, and `prod` environments. Add tests for new endpoints. Tests that exercise example endpoints must explicitly activate dev; default/prod isolation tests must not import the example controller to bypass its profile. No numeric coverage threshold is configured. Run `./mvnw clean verify` before submitting changes.
+Keep the suite limited to OrderTest and InventoryTest under the matching domain packages. Use plain JUnit Jupiter without Spring, mocks or shared fixtures. Separate arrange, act and assert with blank lines. Focus each test on one observable behavior. Parameterize boundary inputs that share the same assertions. Check domain errors and unchanged original state where relevant. Run `./mvnw clean verify` before submitting changes.
 
 ## Commit & Pull Request Guidelines
 
@@ -69,11 +69,11 @@ Each `ErrorCode` defines a stable `getCode()`, a safe English `getMessage()` and
 
 Preserve the existing error-code, logging, and Request ID conventions when adding business APIs. Introduce databases, authentication, caches, messaging, and deployment infrastructure only when required by the business; do not add them to the template speculatively.
 
-Keep all example beans dev-only. Mirror layer packages in tests and keep architecture fixtures outside the production root.
+Keep all example beans dev-only.
 
 ## Lightweight layered monolith
 
-One Maven module produces one executable JAR for a single JVM. Use Package by Layer with lightweight DDD and Onion Architecture. Keep Application at the scan root. Use Package by Domain only inside domain. Create exactly one package level per domain and keep the other five layers flat. ArchUnit rejects direct cross-domain dependencies. Mark each package with JSpecify `@NullMarked`.
+One Maven module produces one executable JAR for a single JVM. Use Package by Layer with lightweight DDD and Onion Architecture. Keep Application at the scan root. Use Package by Domain only inside domain. Create exactly one package level per domain and keep the other five layers flat. Keep domains independent and review dependencies during code review. Mark each package with JSpecify `@NullMarked`.
 
 ```text
 org.example
@@ -108,7 +108,7 @@ Each layer may reference itself and the listed project packages. Cycles are forb
 2. Coordinate loading and saving in application. Spring injects InMemoryOrderRepository through OrderRepository. Use `@Service` and transaction annotations where needed. Simple use cases can take parameters and return domain objects. Keep persistence and third-party DTOs in infrastructure.
 3. Validate input and map results to HTTP DTOs in controller. Prefer nested public records. Use standalone DTOs only when shared by controllers. Never expose entities directly or call repositories or mappers from controllers.
 4. Throw `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` for the order limit. The enum declares `HttpStatus.UNPROCESSABLE_CONTENT` and the global handler returns 422.
-5. Add unit and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production classes, the dependency matrix and cycles. Layers may be empty. To remove demos, delete all demo controllers, their DTOs, both domains, services and adapters and their tests. Remove demo references and OpenAPI assertions from profile, validation and error-code tests. Keep shared framework checks.
+5. Run `./mvnw test` for the two JUnit Jupiter domain tests, `OrderTest` and `InventoryTest`. They cover order transitions, inventory changes and quantity limits without starting Spring. Review layer dependencies and cycles manually. When removing the demos, remove their controllers, DTOs, services, adapters, domains and tests together.
 
 ### Domain behavior and orchestration
 

@@ -12,7 +12,7 @@
 - BusinessException 提供稳定错误码和默认英文消息。
 - 仅开发环境启用的 Swagger UI 和 OpenAPI 文档。
 - SLF4J + Logback、生产 JSON 控制台日志及 Request ID 日志关联。
-- JUnit、MockMvc、Spotless 和 GitHub Actions CI。
+- JUnit Jupiter 领域单元测试、Spotless 和 GitHub Actions CI。
 
 ## 快速开始
 
@@ -66,14 +66,14 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 1. 仓库已启用模板功能时，使用 GitHub 的 **Use this template**，或将代码复制到新仓库。
 2. 修改 `pom.xml` 的项目坐标、`name`、`description`（保留 Boot parent），`src/main/resources/application.yml` 的 `spring.application.name`，以及 `org.example` 包名。同步修改源码和测试包、导入及 `package-info.java`，保持 `Application` 位于合适的组件扫描根包。
-3. 按业务需要替换或删除 dev 示例，同步调整相关测试、OpenAPI 断言和 README 内容。
+3. 按业务需要替换或删除 dev 示例，同步调整领域测试和 README 内容。
 4. 执行 `./mvnw clean verify`，再以目标 Profile 启动检查。本仓库不会自动重命名项目。
 
 数据库、认证授权、缓存、消息队列、审计存储、Docker 部署及分布式追踪由实际业务按需引入，模板未内置这些组件。
 
 ## 轻量级分层单体
 
-单个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按层组织代码，采用轻量级 DDD 和洋葱架构。Application 位于扫描根包，仅 domain 内按领域分包（Package by Domain），每个领域只建一级包，其余五层保持扁平。ArchUnit 禁止领域之间直接依赖。每个包使用 JSpecify `@NullMarked`。
+单个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按层组织代码，采用轻量级 DDD 和洋葱架构。Application 位于扫描根包，仅 domain 内按领域分包（Package by Domain），每个领域只建一级包，其余五层保持扁平。领域间禁止直接依赖，代码审查时检查依赖方向。每个包使用 JSpecify `@NullMarked`。
 
 ```text
 org.example
@@ -108,7 +108,7 @@ org.example
 2. 在 application 编排加载和保存。Spring 通过 OrderRepository 注入 InMemoryOrderRepository。按需使用 `@Service` 和事务注解。简单用例可直接接收参数并返回领域对象。持久化对象与第三方 DTO 放在 infrastructure。
 3. 在 controller 校验输入并转换为 HTTP DTO，优先使用内部 public record。仅在跨控制器复用时创建独立 DTO。禁止直接返回实体或从控制器调用仓储及 Mapper。
 4. 使用 `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` 抛出超限错误。该枚举项声明 `HttpStatus.UNPROCESSABLE_CONTENT`，全局处理器据此返回 422。
-5. 补充单元测试和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码、依赖矩阵和循环。允许空层。移除示例时，删除示例控制器、对应的 DTO、两个领域、应用服务及适配器和对应测试，清理环境、校验和错误码测试中的示例引用及 OpenAPI 断言，保留通用框架检查。
+5. 运行 `./mvnw test` 执行仅有的两个 JUnit Jupiter 领域测试类 `OrderTest` 和 `InventoryTest`，覆盖订单状态流转、库存变更和数量边界，无需启动 Spring。人工检查分层依赖和循环依赖。移除示例时，一并删除对应的控制器、DTO、应用服务、适配器、领域和测试。
 
 ### 领域行为与业务编排
 
