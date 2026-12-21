@@ -6,6 +6,19 @@ import org.springframework.http.HttpStatus;
 import java.util.Objects;
 
 public enum RequestError implements ErrorCode {
+    NOT_FOUND("REQUEST_NOT_FOUND", "Request resource not found", HttpStatus.NOT_FOUND),
+    METHOD_NOT_ALLOWED(
+            "REQUEST_METHOD_NOT_ALLOWED",
+            "Request method not allowed",
+            HttpStatus.METHOD_NOT_ALLOWED),
+    NOT_ACCEPTABLE(
+            "REQUEST_NOT_ACCEPTABLE",
+            "Requested media type is not acceptable",
+            HttpStatus.NOT_ACCEPTABLE),
+    UNSUPPORTED_MEDIA_TYPE(
+            "REQUEST_UNSUPPORTED_MEDIA_TYPE",
+            "Unsupported media type",
+            HttpStatus.UNSUPPORTED_MEDIA_TYPE),
     VALIDATION_FAILED(
             "REQUEST_VALIDATION_FAILED", "Request validation failed", HttpStatus.BAD_REQUEST),
     MISSING_PARAMETER(
