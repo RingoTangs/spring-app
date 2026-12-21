@@ -1,11 +1,10 @@
 package org.example.framework;
 
-import org.example.shared.BusinessException;
 import org.example.shared.CommonError;
 import org.example.shared.ErrorCode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -18,6 +17,7 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
+@Order(1)
 public class WebExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(WebExceptionHandler.class);
@@ -61,30 +61,8 @@ public class WebExceptionHandler {
         return errorResponse(RequestError.VALIDATION_FAILED);
     }
 
-    @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException exception) {
-        ErrorCode error = exception.getError();
-        HttpStatus status = error.getHttpStatus();
-        if (status == null || !status.is4xxClientError()) {
-            // Keep the original throw site without logging untrusted messages or causes.
-            var failure = new IllegalStateException("Business error requires a 4xx HTTP status");
-            failure.setStackTrace(exception.getStackTrace());
-            log.error(
-                    "Invalid business error configuration: type={}, status={}",
-                    error.getClass().getName(),
-                    status,
-                    failure);
-            return errorResponse(CommonError.INTERNAL_SERVER_ERROR);
-        }
-        return response(status, error);
-    }
-
     private ResponseEntity<ErrorResponse> errorResponse(ErrorCode error) {
-        return response(error.getHttpStatus(), error);
-    }
-
-    private ResponseEntity<ErrorResponse> response(HttpStatus status, ErrorCode error) {
-        return ResponseEntity.status(status)
+        return ResponseEntity.status(error.getHttpStatus())
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(new ErrorResponse(error.getCode(), error.getMessage()));
     }

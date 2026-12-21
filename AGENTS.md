@@ -63,7 +63,7 @@ REST clients use the stable `code` for decisions and translate it for users. The
 
 Each `ErrorCode` defines a stable `getCode()`, a safe English `getMessage()` and a non-null `getHttpStatus()`. The only Spring type allowed in shared and domain is `org.springframework.http.HttpStatus`, limited to the error contract, error definitions and the null check in `BusinessException`. This provides type safety without a separate status map. Domain operations never inspect HTTP status or depend on the Spring container.
 
-`WebExceptionHandler` handles every `BusinessException`. Use only 4xx statuses for business errors. Other statuses indicate a configuration failure, logged once at ERROR with a sanitized stack trace. The response is 500 `COMMON_INTERNAL_SERVER_ERROR`. Reserve that definition for system failures. Never expose exception text, validation details, SQL or stack traces.
+`WebExceptionHandler` handles MVC binding and validation errors first. `BusinessExceptionHandler` handles `BusinessException`. Use only 4xx statuses for business errors. Other statuses indicate a configuration failure, logged once at ERROR with a sanitized stack trace. The response is 500 `COMMON_INTERNAL_SERVER_ERROR`. Reserve that definition for system failures. Never expose exception text, validation details, SQL or stack traces.
 
 ## Template Scope
 
@@ -87,7 +87,8 @@ org.example
 │                    OrderResponse
 ├── infrastructure   InMemoryOrderRepository, InMemoryInventoryRepository
 └── framework        ErrorResponse, RequestError, WebExceptionHandler,
-                     FallbackExceptionResolver, RequestIdFilter,
+                     BusinessExceptionHandler, FallbackExceptionResolver,
+                     RequestIdFilter,
                      RequestIdConfiguration, StartupLogger
 ```
 

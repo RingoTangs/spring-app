@@ -56,7 +56,7 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 每个 `ErrorCode` 定义稳定的 `getCode()`、安全的英文 `getMessage()` 和非空的 `getHttpStatus()`。shared 和 domain 仅允许使用 Spring 的 `org.springframework.http.HttpStatus`，用于错误契约、错误定义和 `BusinessException` 非空检查。这个取舍让状态具有类型约束，新增错误无需维护映射表。领域操作不判断 HTTP 状态，也不依赖 Spring 容器。
 
-`WebExceptionHandler` 统一处理 `BusinessException`。正常业务错误只能使用 4xx。其他状态属于配置错误，记录一次带安全堆栈的 ERROR 日志并返回 500 `COMMON_INTERNAL_SERVER_ERROR`。该公共错误仅供系统兜底使用。禁止向客户端暴露异常原文、校验细节、SQL 或堆栈。
+`WebExceptionHandler` 优先处理 MVC 绑定和校验异常。`BusinessExceptionHandler` 统一处理 `BusinessException`。正常业务错误只能使用 4xx。其他状态属于配置错误，记录一次带安全堆栈的 ERROR 日志并返回 500 `COMMON_INTERNAL_SERVER_ERROR`。该公共错误仅供系统兜底使用。禁止向客户端暴露异常原文、校验细节、SQL 或堆栈。
 
 服务端生成 Request ID，通过成功响应及应用处理的错误响应头 `X-Request-ID` 返回，用于关联已有日志；客户端传入的 ID 不被信任。它不是身份凭证。浏览器跨域读取时，需按应用的 CORS 策略暴露该响应头。
 
@@ -87,7 +87,8 @@ org.example
 │                    OrderResponse
 ├── infrastructure   InMemoryOrderRepository, InMemoryInventoryRepository
 └── framework        ErrorResponse, RequestError, WebExceptionHandler,
-                     FallbackExceptionResolver, RequestIdFilter,
+                     BusinessExceptionHandler, FallbackExceptionResolver,
+                     RequestIdFilter,
                      RequestIdConfiguration, StartupLogger
 ```
 
