@@ -87,7 +87,7 @@ org.example
 │                    OrderResponse
 ├── infrastructure   InMemoryOrderRepository, InMemoryInventoryRepository
 └── framework        ErrorResponse, RequestError, WebExceptionHandler,
-                     WebExceptionFallbackConfiguration, RequestIdFilter,
+                     FallbackExceptionResolver, RequestIdFilter,
                      RequestIdConfiguration, StartupLogger
 ```
 

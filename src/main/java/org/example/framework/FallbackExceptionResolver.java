@@ -20,14 +20,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @Configuration(proxyBeanMethods = false)
-public class WebExceptionFallbackConfiguration implements WebMvcConfigurer {
+public class FallbackExceptionResolver implements WebMvcConfigurer {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(WebExceptionFallbackConfiguration.class);
+    private static final Logger log = LoggerFactory.getLogger(FallbackExceptionResolver.class);
 
     private final ObjectMapper objectMapper;
 
-    public WebExceptionFallbackConfiguration(ObjectMapper objectMapper) {
+    public FallbackExceptionResolver(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
     }
 
