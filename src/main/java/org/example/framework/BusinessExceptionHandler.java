@@ -22,7 +22,7 @@ public class BusinessExceptionHandler {
     public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException exception) {
         ErrorCode error = exception.getError();
         HttpStatus status = error.getHttpStatus();
-        if (status == null || !status.is4xxClientError()) {
+        if (!status.is4xxClientError()) {
             // Keep the original throw site without logging untrusted messages or causes.
             var failure = new IllegalStateException("Business error requires a 4xx HTTP status");
             failure.setStackTrace(exception.getStackTrace());

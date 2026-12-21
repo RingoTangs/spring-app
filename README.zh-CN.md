@@ -4,7 +4,7 @@
 
 轻量级 Spring Boot REST API 开发模板，提供常见后端基础能力，不预先绑定数据库、认证授权或部署架构。
 
-**技术栈：** Java 21 · Spring Boot 4.1.1 · Maven Wrapper 3.9.15
+**技术栈：** Java 21 · Spring Boot 4.1.4 · Maven Wrapper 3.9.15
 
 ## 核心能力
 

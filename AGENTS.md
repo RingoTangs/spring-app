@@ -2,7 +2,7 @@
 
 ## Project Structure
 
-This repository is a single-module Spring Boot 4.1.1 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point and `framework/` contains application-wide mechanisms such as `StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
+This repository is a single-module Spring Boot 4.1.4 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point and `framework/` contains application-wide mechanisms such as `StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
 
 ## Build, Test, and Development Commands
 
@@ -179,4 +179,4 @@ java -jar target/spring-app-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
 
 Before adding your own business code, keep Application, shared, framework and resources. Delete domain, application, controller, infrastructure and both demo domain tests, including empty directories. Run `./mvnw clean verify` and start dev. Verify example routes return 404 and OpenAPI still loads. Recreate packages as needed with `@NullMarked`.
 
-Review weekly Maven and GitHub Actions updates manually. Recheck version overrides when upgrading Boot.
+Prefer the Boot BOM. Override versions only when needed. Check the resolved tree on Parent upgrades to avoid downgrades and remove redundant overrides. Avoid promoting transitive dependencies just to pin versions. Review weekly Maven and GitHub Actions updates manually. Recheck version overrides when upgrading Boot.
