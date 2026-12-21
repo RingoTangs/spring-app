@@ -1,162 +1,171 @@
 package org.example.architecture;
 
+import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.nameMatching;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
-import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
-import com.tngtech.archunit.lang.ConditionEvents;
-import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import org.example.Application;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 class ArchitectureTest {
-    private static ArchRule boundaries(String root) {
-        return classes()
-                .should(
-                        new ArchCondition<JavaClass>("respect module and layer boundaries") {
-                            @Override
-                            public void check(JavaClass source, ConditionEvents events) {
-                                for (var dependency : source.getDirectDependenciesFromSelf()) {
-                                    var target = dependency.getTargetClass();
-                                    while (target.isArray()) target = target.getComponentType();
-                                    if (forbidden(
-                                            root,
-                                            source,
-                                            target.getPackageName() + ".",
-                                            target.getName()))
-                                        events.add(
-                                                SimpleConditionEvent.violated(
-                                                        dependency, dependency.getDescription()));
-                                }
-                            }
-                        });
-    }
-
-    private static boolean forbidden(String root, JavaClass origin, String to, String name) {
-        String from = origin.getPackageName() + ".";
-        String errors = root + ".shared.kernel.error.";
-        if ((from.startsWith(errors) || origin.isAssignableTo(errors + "ErrorCode"))
-                && (name.startsWith("java.util.Locale")
-                        || name.startsWith("java.text.MessageFormat"))) return true;
-        String modules = root + ".modules.";
-        String demo = root + ".shared.infrastructure.web.demo.";
-        if (to.startsWith(demo) && !from.startsWith(demo)) return true;
-        if (from.startsWith(root + ".shared.kernel.")) return !pure(root, to);
-        if (from.startsWith(root + ".shared.")) return to.startsWith(modules);
-        if (!from.startsWith(modules)) return false;
-        String[] parts = from.substring(modules.length()).split("[.]");
-        String own = modules + parts[0] + ".";
-        String layer = parts.length > 1 ? parts[1] : "";
-        boolean local = to.startsWith(own);
-        boolean api =
-                to.startsWith(modules)
-                        && to.substring(modules.length()).matches("[^.]+[.]api([.].*)?");
-        if (layer.equals("domain")) return !(to.startsWith(own + "domain.") || pure(root, to));
-        if (layer.equals("api")) return !(local && api || pure(root, to));
-        if (to.startsWith(modules) && !local) return !api;
-        if (layer.equals("application")) {
-            return !(pure(root, to)
-                    || api
-                    || to.startsWith(own + "application.")
-                    || to.startsWith(own + "domain.")
-                    || name.equals("org.springframework.stereotype.Service")
-                    || name.equals("org.springframework.context.annotation.Profile")
-                    || to.startsWith("org.springframework.transaction.annotation"));
-        }
-        if (layer.equals("interfaces"))
-            return to.startsWith(own + "infrastructure.")
-                    || to.startsWith(own + "domain.repository.")
-                    || to.startsWith(root + ".shared.infrastructure.")
-                            && !to.startsWith(root + ".shared.infrastructure.web.")
-                    || name.endsWith("Mapper")
-                    || name.endsWith("RepositoryImpl")
-                    || name.endsWith("Repository")
-                    || to.startsWith("org.apache.ibatis.");
-        if (layer.equals("infrastructure")) return to.startsWith(own + "interfaces.");
-        return true;
-    }
-
-    private static ArchRule packageCycles(String root) {
-        return slices().matching(root + ".(**)").should().beFreeOfCycles();
-    }
-
-    private static boolean pure(String root, String to) {
-        return to.startsWith(root + ".shared.kernel.")
-                || to.startsWith("org.jspecify.annotations.")
-                || to.startsWith("java.")
-                        && !to.startsWith("java.sql.")
-                        && !to.startsWith("java.net.");
-    }
-
-    private static ArchRule cycles(String root) {
-        return slices().matching(root + ".modules.(*)..").should().beFreeOfCycles();
+    private static List<ArchRule> rules(String root) {
+        String shared = root + ".shared",
+                domain = root + ".domain",
+                app = root + ".application",
+                web = root + ".controller",
+                infra = root + ".infrastructure",
+                framework = root + ".framework";
+        return List.of(
+                classes()
+                        .should()
+                        .resideInAnyPackage(shared, domain, app, web, infra, framework)
+                        .orShould()
+                        .haveFullyQualifiedName(root + ".Application")
+                        .orShould()
+                        .haveFullyQualifiedName(root + ".package-info"),
+                layeredArchitecture()
+                        .consideringOnlyDependenciesInLayers()
+                        .withOptionalLayers(true)
+                        .layer("Shared")
+                        .definedBy(shared)
+                        .layer("Domain")
+                        .definedBy(domain)
+                        .layer("Application")
+                        .definedBy(app)
+                        .layer("Controller")
+                        .definedBy(web)
+                        .layer("Infrastructure")
+                        .definedBy(infra)
+                        .layer("Framework")
+                        .definedBy(framework)
+                        .whereLayer("Shared")
+                        .mayNotAccessAnyLayer()
+                        .whereLayer("Domain")
+                        .mayOnlyAccessLayers("Shared")
+                        .whereLayer("Application")
+                        .mayOnlyAccessLayers("Shared", "Domain")
+                        .whereLayer("Controller")
+                        .mayOnlyAccessLayers("Shared", "Domain", "Application", "Framework")
+                        .whereLayer("Infrastructure")
+                        .mayOnlyAccessLayers("Shared", "Domain", "Application", "Framework")
+                        .whereLayer("Framework")
+                        .mayOnlyAccessLayers("Shared"),
+                noClasses()
+                        .that()
+                        .resideOutsideOfPackage(root)
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAPackage(root),
+                classes()
+                        .that()
+                        .resideInAnyPackage(shared, domain)
+                        .should()
+                        .onlyDependOnClassesThat()
+                        .resideInAnyPackage(shared, domain, "java..", "org.jspecify.annotations"),
+                noClasses()
+                        .that()
+                        .resideInAnyPackage(shared, domain, app, web)
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage(
+                                "java.sql..",
+                                "java.net.http..",
+                                "javax.sql..",
+                                "org.apache.ibatis..",
+                                "jakarta.persistence..",
+                                "org.springframework.jdbc..",
+                                "org.springframework.data.."),
+                noClasses()
+                        .that()
+                        .resideInAnyPackage(shared, domain)
+                        .should()
+                        .dependOnClassesThat()
+                        .resideInAnyPackage("java.net..")
+                        .orShould()
+                        .dependOnClassesThat()
+                        .haveFullyQualifiedName("java.util.Locale"),
+                classes()
+                        .that()
+                        .resideInAPackage(app)
+                        .should()
+                        .onlyDependOnClassesThat(
+                                JavaClass.Predicates.resideInAnyPackage(
+                                                app,
+                                                domain,
+                                                shared,
+                                                "java..",
+                                                "org.jspecify.annotations",
+                                                "org.springframework.transaction.annotation")
+                                        .or(
+                                                nameMatching(
+                                                        "org[.]springframework[.](stereotype[.]Service|context[.]annotation[.]Profile)"))),
+                noClasses()
+                        .that()
+                        .resideInAPackage(web)
+                        .should()
+                        .dependOnClassesThat()
+                        .haveSimpleNameEndingWith("Repository")
+                        .orShould()
+                        .dependOnClassesThat()
+                        .haveSimpleNameEndingWith("Mapper"),
+                slices().matching(root + ".(*)").should().beFreeOfCycles());
     }
 
     @Test
     void productionBoundaries() {
         String root = Application.class.getPackageName();
-        JavaClasses classes =
+        var production =
                 new ClassFileImporter()
                         .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                         .importPackages(root);
-        assertTrue(
-                classes.stream().anyMatch(c -> c.getPackageName().startsWith(root + ".modules.")));
-        classes()
-                .should()
-                .resideInAnyPackage(root + ".shared..", root + ".modules..")
-                .orShould()
-                .haveFullyQualifiedName(root + ".Application")
-                .orShould()
-                .haveFullyQualifiedName(root + ".package-info")
-                .check(classes);
-        packageCycles(root).check(classes);
-        boundaries(root).check(classes);
-        cycles(root).check(classes);
+        assertTrue(production.contain(Application.class));
+        for (var rule : rules(root)) rule.allowEmptyShould(true).check(production);
     }
 
     @Test
-    void rulesDetectViolationsAndAllowPublicContracts() {
-        JavaClasses fixtures = new ClassFileImporter().importPackages("fixtures");
-        String violations = boundaries("fixtures").evaluate(fixtures).getFailureReport().toString();
-        for (String pair :
-                new String[] {
-                    "BadDomain HttpStatus",
-                    "BadKernel ErrorResponse",
-                    "BadDemoClient Demo",
-                    "BadDemoUse Demo",
-                    "CycleDomain CycleService",
-                    "BusinessException HttpStatus",
-                    "BadResponse ErrorResponse",
-                    "BadService Store",
-                    "BadController Repository",
-                    "BadConsumer Internal",
-                    "BadShared Internal"
-                }) {
-            String[] names = pair.split(" ");
-            assertTrue(
-                    violations
-                            .lines()
-                            .anyMatch(line -> line.contains(names[0]) && line.contains(names[1])),
-                    violations);
+    void checksBothLegalAndIllegalDependencies() {
+        var fixtures = new ClassFileImporter().importPackages("fixtures");
+        String violations =
+                rules("fixtures").stream()
+                        .map(rule -> rule.evaluate(fixtures).getFailureReport().toString())
+                        .collect(java.util.stream.Collectors.joining("\n"));
+        for (String bad :
+                List.of(
+                        "BadShared",
+                        "BadDomain",
+                        "BadService",
+                        "BadFramework",
+                        "BadController",
+                        "DirectRepository",
+                        "Nested",
+                        "BadReverse")) {
+            assertTrue(violations.contains(bad), bad + " missing from " + violations);
         }
-        assertFalse(violations.contains("GoodConsumer"), violations);
-        for (String valid :
-                new String[] {"GoodDomain", "GoodApplication", "GoodWeb", "GoodStore"}) {
-            assertTrue(fixtures.stream().anyMatch(c -> c.getSimpleName().equals(valid)));
-            assertFalse(violations.contains(valid), violations);
-        }
-        String packages =
-                packageCycles("fixtures").evaluate(fixtures).getFailureReport().toString();
-        assertTrue(packages.contains("CycleService") && packages.contains("CycleDomain"), packages);
-        String cycle = cycles("fixtures").evaluate(fixtures).getFailureReport().toString();
-        assertTrue(cycle.contains("GoodConsumer") && cycle.contains("ReverseConsumer"), cycle);
+        assertTrue(violations.contains("Cycle detected"), violations);
+    }
+
+    @Test
+    void acceptsInwardDependencies() {
+        var legal =
+                new ClassFileImporter()
+                        .importClasses(
+                                fixtures.shared.Value.class,
+                                fixtures.domain.Repository.class,
+                                fixtures.application.UseCase.class,
+                                fixtures.infrastructure.Store.class,
+                                fixtures.controller.GoodController.class,
+                                fixtures.framework.Response.class);
+        for (var rule : rules("fixtures")) rule.allowEmptyShould(true).check(legal);
     }
 }

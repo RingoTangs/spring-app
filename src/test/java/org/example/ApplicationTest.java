@@ -5,8 +5,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import org.example.shared.infrastructure.web.demo.ExampleController;
-import org.example.shared.infrastructure.web.requestid.RequestIdFilter;
+import org.example.controller.ExampleController;
+import org.example.framework.RequestIdFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -74,10 +74,7 @@ class ApplicationTest {
     void orderDemoIsDisabled() throws Exception {
         for (String bean :
                 new String[] {
-                    "orderController",
-                    "orderApplicationService",
-                    "inMemoryOrderRepository",
-                    "orderExceptionHandler"
+                    "orderController", "orderApplicationService", "inMemoryOrderRepository"
                 }) assertTrue(!context.containsBean(bean));
         mockMvc.perform(post("/examples/orders").contentType("application/json").content("{}"))
                 .andExpect(status().isNotFound());
@@ -87,6 +84,6 @@ class ApplicationTest {
 
     @Test
     void scansSharedComponentsAndAdviceOnce() {
-        WebContextAssertions.assertComponents(context, false);
+        WebContextAssertions.assertComponents(context);
     }
 }

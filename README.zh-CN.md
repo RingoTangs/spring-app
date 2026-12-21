@@ -54,7 +54,7 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 客户端依据稳定的 `code` 进行业务判断并自行实现国际化。`message` 是供人阅读的默认英文描述，不作为判断依据。`Accept-Language` 和 JVM Locale 均不改变响应。邮件、通知和报表等业务场景可按需引入国际化。
 
-`ErrorCode`、`BusinessException` 和 `CommonError` 保持框架独立。模块错误在 Domain 定义，通过 `getCode()` 和 `getMessage()` 提供错误码和安全的英文描述。通用错误使用 `BusinessException.of(error)`。模块异常由 Interfaces 通过 `WebErrorResponses.of` 显式映射 HTTP 状态。全局处理器对未映射的业务错误类型返回 500 `COMMON_INTERNAL_SERVER_ERROR`。禁止暴露异常原文、校验细节、SQL 或堆栈。
+`ErrorCode`、`BusinessException` 和 `CommonError` 保持框架独立。业务错误在 Domain 定义，通过 `getCode()` 和 `getMessage()` 提供错误码和安全的英文描述。通用错误使用 `BusinessException.of(error)`。业务错误由 controller 通过 `WebErrorResponses.of` 显式映射 HTTP 状态。全局处理器对未映射的业务错误类型返回 500 `COMMON_INTERNAL_SERVER_ERROR`。禁止暴露异常原文、校验细节、SQL 或堆栈。
 
 服务端生成 Request ID，通过成功响应及应用处理的错误响应头 `X-Request-ID` 返回，用于关联已有日志；客户端传入的 ID 不被信任。它不是身份凭证。浏览器跨域读取时，需按应用的 CORS 策略暴露该响应头。
 
@@ -69,43 +69,41 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 数据库、认证授权、缓存、消息队列、审计存储、Docker 部署及分布式追踪由实际业务按需引入，模板未内置这些组件。
 
-## 模块化单体
+## 轻量级分层单体
 
-一个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按业务功能组织代码，让同一业务能力的修改集中在一个模块内。仅在 dev 启用的 Web 示例演示 HTTP 规范，order 演示洋葱架构。
+单个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按层组织代码，采用轻量级 DDD 和洋葱架构。Application 位于扫描根包，生产类直接放在以下六个包中，不创建子包。每个包使用 JSpecify `@NullMarked`。
 
 ```text
 org.example
 ├── Application
-├── shared
-│   ├── kernel.error              ErrorCode, BusinessException, CommonError
-│   └── infrastructure
-│       ├── logging               StartupLogger
-│       └── web
-│           ├── demo              ExampleController
-│           ├── error             ErrorResponse, RequestError, WebExceptionHandler
-│           └── requestid         RequestIdFilter, RequestIdConfiguration
-└── modules
-    └── order
-        ├── domain                Order, OrderRepository, OrderError, OrderQuantityExceededException
-        ├── application           OrderApplicationService
-        ├── infrastructure        InMemoryOrderRepository
-        └── interfaces            OrderController, OrderExceptionHandler, CreateOrderRequest, OrderResponse
+├── shared           ErrorCode, CommonError, BusinessException
+├── domain           Order, OrderError, OrderRepository
+├── application      OrderApplicationService
+├── controller       ExampleController, OrderController
+├── infrastructure   InMemoryOrderRepository
+└── framework        ErrorResponse, RequestError, WebErrorResponses, WebExceptionHandler,
+                     WebExceptionFallbackConfiguration, RequestIdFilter,
+                     RequestIdConfiguration, StartupLogger
 ```
 
-业务模块可依赖纯 Java 共享内核。禁止 kernel 依赖 infrastructure、shared 依赖业务模块，以及其他包依赖 Web demo。ArchUnit 同时检查包内外的依赖方向和包间、模块间的循环。类直接放在所属层，职责需要进一步分组时再建子包。迁移自早期版本时，请按上图更新 Java 导入和日志类别过滤条件。
+每层允许依赖自身和表中列出的项目包，禁止循环依赖。
 
-### 新增业务模块
+| 包 | 职责 | 允许依赖 |
+|---|---|---|
+| shared | 纯 Java 公共契约和通用错误 | 无 |
+| domain | 业务不变量、领域错误和仓储接口 | shared |
+| application | 用例编排和事务边界 | domain, shared |
+| controller | HTTP 校验、DTO 和业务错误映射 | application, domain, framework, shared |
+| infrastructure | 仓储实现和外部适配器 | application, domain, framework, shared |
+| framework | 全局 HTTP 错误、请求 ID、日志和 Spring 配置 | shared |
 
-1. 在启动类根包下新增 `modules.<feature>`，按需建包。每个生产包使用 JSpecify `@NullMarked`。
-2. 在纯 Java 领域对象中维护不变量。由 Domain 定义仓储接口，让业务需求决定存储契约。领域层禁止依赖 HTTP、Spring、SQL、ORM 、`RequestError` 和 `ErrorResponse`。
-3. Application 编排用例，注入领域仓储或应用端口。按需使用 Spring 服务注解和应用层事务。Infrastructure 实现端口并转换持久化对象。
-4. Interfaces 校验请求，调用应用服务并转换响应 DTO。参照 `OrderExceptionHandler` 在此将领域异常映射为 HTTP 状态和默认英文响应。通用 Web 组件归入 `shared.infrastructure.web`，仅将真正共用的纯领域概念放入 `shared.kernel`。
-5. 跨模块契约和事件载荷只通过所属模块的 `api` 包公开，契约由 Application 实现。禁止访问其他模块内部或形成循环。普通 Spring 事件本身不保证持久投递或在事务提交后处理。
-6. 补充领域、应用服务、适配器和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码依赖和违规测试夹具。test 和 verify 都会执行这些检查。删除所有示例时，先添加首个业务模块以满足生产模块存在性断言。
+### 新增用例
 
-源码依赖从 Interfaces 经 Application 指向 Domain，Infrastructure 依赖 Domain 或应用端口。运行时 Spring 通过 OrderRepository 接口将 InMemoryOrderRepository 注入 OrderApplicationService。
-
-仅测试阶段依赖 ArchUnit，检查分层、共享组件依赖、公开 API 边界和循环。需要模块集成测试、自动生成文档或持久化事件发布时，再评估与 Boot 4.1 对应的 Spring Modulith 2.1。其默认发现启动根包的直接子包，需要适配嵌套模块并声明命名接口，届时合并重复检查。
+1. 在 domain 定义业务规则和仓储契约。shared 和 domain 保持独立，不依赖 Spring、HTTP 和数据库。
+2. 在 application 编排加载和保存。Spring 通过 OrderRepository 注入 InMemoryOrderRepository。按需使用 `@Service` 和事务注解。简单用例可直接接收参数并返回领域对象。持久化对象与第三方 DTO 放在 infrastructure。
+3. 在 controller 校验输入并转换为 HTTP DTO，优先使用内部 public record。仅在跨控制器复用时创建独立 DTO。禁止直接返回实体或从控制器调用仓储及 Mapper。
+4. 订单超限抛出 `BusinessException.of(OrderError.QUANTITY_EXCEEDED)`。控制器局部处理器将其映射为 422，其他错误交给 `WebErrorResponses.from`。framework 负责通用错误和安全兜底。
+5. 补充单元测试和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码、依赖矩阵和循环。允许空层。移除示例时，删除两个控制器、订单相关类和对应测试，清理环境、校验和错误码测试中的示例引用及 OpenAPI 断言，保留通用框架检查。
 
 ### 体验订单示例
 

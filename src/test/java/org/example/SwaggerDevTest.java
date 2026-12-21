@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import org.example.shared.infrastructure.web.demo.ExampleController;
+import org.example.controller.ExampleController;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -87,6 +87,6 @@ class SwaggerDevTest {
 
     @Test
     void scansSharedComponentsAndAdviceOnce() {
-        WebContextAssertions.assertComponents(context, true);
+        WebContextAssertions.assertComponents(context);
     }
 }

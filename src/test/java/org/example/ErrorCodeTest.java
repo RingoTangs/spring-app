@@ -2,8 +2,8 @@ package org.example;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import org.example.shared.infrastructure.web.error.RequestError;
-import org.example.shared.kernel.error.CommonError;
+import org.example.framework.RequestError;
+import org.example.shared.CommonError;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -12,14 +12,14 @@ import java.util.stream.Stream;
 
 class ErrorCodeTest {
     @Test
-    void commonCodesHaveModulePrefix() {
+    void commonCodesHaveCategoryPrefix() {
         for (CommonError error : CommonError.values()) {
             assertTrue(error.getCode().startsWith("COMMON_"), error.getCode());
         }
     }
 
     @Test
-    void requestCodesHaveModulePrefix() {
+    void requestCodesHaveCategoryPrefix() {
         for (RequestError error : RequestError.values()) {
             assertTrue(error.getCode().startsWith("REQUEST_"), error.getCode());
         }
@@ -31,7 +31,7 @@ class ErrorCodeTest {
         Stream.of(
                         CommonError.values(),
                         RequestError.values(),
-                        org.example.modules.order.domain.OrderError.values())
+                        org.example.domain.OrderError.values())
                 .flatMap(java.util.Arrays::stream)
                 .forEach(error -> assertTrue(codes.add(error.getCode()), error.getCode()));
     }

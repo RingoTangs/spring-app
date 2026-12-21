@@ -1,8 +1,8 @@
 # Repository Guidelines
 
-## Project Structure & Module Organization
+## Project Structure
 
-This repository is a single-module Spring Boot 4.1.1 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point, `modules/` contains feature packages, and `shared/` contains the kernel and infrastructure such as `shared.infrastructure.logging.StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
+This repository is a single-module Spring Boot 4.1.1 Web template using Java 21 and Maven. Production code lives in `src/main/java/org/example/`: `Application` is the minimal entry point and `framework/` contains application-wide mechanisms such as `StartupLogger`. Configuration lives in `src/main/resources/`. Tests mirror the application package under `src/test/java/org/example/`. Generated classes, reports, and executable JARs belong in `target/`; do not commit them. There are no frontend assets currently.
 
 ## Build, Test, and Development Commands
 
@@ -61,51 +61,49 @@ Business logs need not concatenate requestId; the configured log output includes
 
 REST clients use the stable `code` for decisions and translate it for users. The default English `message` is for human readers only. Neither `Accept-Language` nor the JVM locale changes the response. Email, notifications and reports may use their own localization when needed.
 
-Keep `ErrorCode`, `BusinessException` and `CommonError` independent of frameworks. Define module errors in Domain with `getCode()` and a safe English `getMessage()`. Use `BusinessException.of(error)` for common errors. Map module exceptions to HTTP status explicitly in Interfaces using `WebErrorResponses.of`. The global handler treats unmapped business error types as 500 `COMMON_INTERNAL_SERVER_ERROR`. Never expose exception text, validation details, SQL or stack traces.
+Keep `ErrorCode`, `BusinessException` and `CommonError` independent of frameworks. Define business errors in Domain with `getCode()` and a safe English `getMessage()`. Use `BusinessException.of(error)` for common errors. Map business errors to HTTP status explicitly in controller using `WebErrorResponses.of`. The global handler treats unmapped business error types as 500 `COMMON_INTERNAL_SERVER_ERROR`. Never expose exception text, validation details, SQL or stack traces.
 
 ## Template Scope
 
 Preserve the existing error-code, logging, and Request ID conventions when adding business APIs. Introduce databases, authentication, caches, messaging, and deployment infrastructure only when required by the business; do not add them to the template speculatively.
 
-Keep all example beans dev-only. Never introduce a cross-module storage shortcut. Mirror feature packages in tests and keep architecture fixtures outside the production root.
+Keep all example beans dev-only. Mirror layer packages in tests and keep architecture fixtures outside the production root.
 
-## Modular monolith
+## Lightweight layered monolith
 
-One Maven module produces one executable JAR running in one JVM. Package by Feature keeps changes to a business capability together. The dev-only Web demo illustrates HTTP conventions. The order module demonstrates Onion Architecture.
+One Maven module produces one executable JAR for a single JVM. Use Package by Layer with lightweight DDD and Onion Architecture. Keep Application at the scan root. Place production classes directly in the six packages below, without subpackages. Mark each package with JSpecify `@NullMarked`.
 
 ```text
 org.example
 ├── Application
-├── shared
-│   ├── kernel.error              ErrorCode, BusinessException, CommonError
-│   └── infrastructure
-│       ├── logging               StartupLogger
-│       └── web
-│           ├── demo              ExampleController
-│           ├── error             ErrorResponse, RequestError, WebExceptionHandler
-│           └── requestid         RequestIdFilter, RequestIdConfiguration
-└── modules
-    └── order
-        ├── domain                Order, OrderRepository, OrderError, OrderQuantityExceededException
-        ├── application           OrderApplicationService
-        ├── infrastructure        InMemoryOrderRepository
-        └── interfaces            OrderController, OrderExceptionHandler, CreateOrderRequest, OrderResponse
+├── shared           ErrorCode, CommonError, BusinessException
+├── domain           Order, OrderError, OrderRepository
+├── application      OrderApplicationService
+├── controller       ExampleController, OrderController
+├── infrastructure   InMemoryOrderRepository
+└── framework        ErrorResponse, RequestError, WebErrorResponses, WebExceptionHandler,
+                     WebExceptionFallbackConfiguration, RequestIdFilter,
+                     RequestIdConfiguration, StartupLogger
 ```
 
-Modules may depend on the pure Java kernel. Keep the kernel independent of infrastructure and shared code independent of modules. Never depend on the Web demo from outside its package. ArchUnit checks layer boundaries and cycles between packages and modules. Place classes directly in their layer until distinct responsibilities justify subpackages. Update Java imports and logger category filters to match the tree when migrating.
+Each layer may reference itself and the listed project packages. Cycles are forbidden.
 
-### Add a module
+| Package | Responsibility | Allowed dependencies |
+|---|---|---|
+| shared | Pure Java contracts and common errors | None |
+| domain | Business invariants, domain errors and repository interfaces | shared |
+| application | Use cases and transaction boundaries | domain, shared |
+| controller | HTTP validation, DTOs and business error mapping | application, domain, framework, shared |
+| infrastructure | Repository implementations and external adapters | application, domain, framework, shared |
+| framework | Global HTTP errors, request IDs, logging and Spring configuration | shared |
 
-1. Create `modules.<feature>` under the application root. Add only packages you need and mark each production package with JSpecify `@NullMarked`.
-2. Put invariants in pure Java domain objects. Define repository interfaces in Domain so business requirements determine the storage contract. Keep HTTP, Spring, SQL, ORM and `RequestError` and `ErrorResponse` outside Domain.
-3. Coordinate use cases in Application. Inject domain repositories or application ports. Spring service annotations and application-level transactions are allowed when needed. Implement ports in Infrastructure and map persistence objects there.
-4. In Interfaces validate requests, call application services and map results to response DTOs. Map domain exceptions to HTTP status codes and default English responses here. Follow `OrderExceptionHandler`. Keep shared Web plumbing in `shared.infrastructure.web`. Reserve `shared.kernel` for genuinely shared pure concepts.
-5. Expose cross-module contracts and event payloads only in the owning module’s `api` package. Implement contracts in Application. Keep internals private to the module and avoid cycles. Ordinary Spring events alone guarantee neither durable delivery nor handling after commit.
-6. Add domain, service, adapter and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production dependencies and violation fixtures. Both test and verify run these checks. If removing all demos, introduce your first module before running the production module presence assertion.
+### Add a use case
 
-Source dependencies flow from Interfaces through Application to Domain. Infrastructure depends on Domain or application ports. At runtime Spring injects InMemoryOrderRepository into OrderApplicationService through OrderRepository.
-
-ArchUnit checks layers, shared dependencies, API boundaries and cycles with test-only dependencies. Revisit Spring Modulith 2.1 for Boot 4.1 if module integration tests, generated documentation or persistent event publication become necessary. Its default direct-subpackage discovery needs customization for nested modules and named API interfaces. Consolidate overlapping verification then.
+1. Put business rules and storage contracts in domain. Keep shared and domain independent of Spring, HTTP and databases.
+2. Coordinate loading and saving in application. Spring injects InMemoryOrderRepository through OrderRepository. Use `@Service` and transaction annotations where needed. Simple use cases can take parameters and return domain objects. Keep persistence and third-party DTOs in infrastructure.
+3. Validate input and map results to HTTP DTOs in controller. Prefer nested public records. Use standalone DTOs only when shared by controllers. Never expose entities directly or call repositories or mappers from controllers.
+4. Throw `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` for the order limit. The local handler maps it to 422 and delegates other errors to `WebErrorResponses.from`. Framework handles common errors and safe fallback responses.
+5. Add unit and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production classes, the dependency matrix and cycles. Layers may be empty. To remove demos, delete both controllers, the order classes and their tests. Remove demo references and OpenAPI assertions from profile, validation and error-code tests. Keep shared framework checks.
 
 ### Try the order demo
 
