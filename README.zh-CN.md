@@ -71,16 +71,19 @@ Windows 使用 `mvnw.cmd` 替代 `./mvnw`，PowerShell 使用 `.\mvnw.cmd`。
 
 ## 轻量级分层单体
 
-单个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按层组织代码，采用轻量级 DDD 和洋葱架构。Application 位于扫描根包，生产类直接放在以下六个包中，不创建子包。每个包使用 JSpecify `@NullMarked`。
+单个 Maven 模块生成一个可执行 JAR，在单个 JVM 中运行。按层组织代码，采用轻量级 DDD 和洋葱架构。Application 位于扫描根包，仅 domain 内按领域分包（Package by Domain），每个领域只建一级包，其余五层保持扁平。ArchUnit 禁止领域之间直接依赖。每个包使用 JSpecify `@NullMarked`。
 
 ```text
 org.example
 ├── Application
 ├── shared           ErrorCode, CommonError, BusinessException
-├── domain           Order, OrderError, OrderRepository
-├── application      OrderApplicationService
-├── controller       ExampleController, OrderController
-├── infrastructure   InMemoryOrderRepository
+├── domain
+│   ├── order        Order, OrderError, OrderRepository
+│   └── inventory    Inventory, InventoryError, InventoryRepository
+├── application      OrderApplicationService, InventoryApplicationService, CheckoutApplicationService
+├── controller       ExampleController, OrderController, InventoryController, CheckoutController,
+│                    OrderResponse, ExampleBusinessExceptionHandler
+├── infrastructure   InMemoryOrderRepository, InMemoryInventoryRepository
 └── framework        ErrorResponse, RequestError, WebErrorResponses, WebExceptionHandler,
                      WebExceptionFallbackConfiguration, RequestIdFilter,
                      RequestIdConfiguration, StartupLogger
@@ -102,29 +105,42 @@ org.example
 1. 在 domain 定义业务规则和仓储契约。shared 和 domain 保持独立，不依赖 Spring、HTTP 和数据库。
 2. 在 application 编排加载和保存。Spring 通过 OrderRepository 注入 InMemoryOrderRepository。按需使用 `@Service` 和事务注解。简单用例可直接接收参数并返回领域对象。持久化对象与第三方 DTO 放在 infrastructure。
 3. 在 controller 校验输入并转换为 HTTP DTO，优先使用内部 public record。仅在跨控制器复用时创建独立 DTO。禁止直接返回实体或从控制器调用仓储及 Mapper。
-4. 订单超限抛出 `BusinessException.of(OrderError.QUANTITY_EXCEEDED)`。控制器局部处理器将其映射为 422，其他错误交给 `WebErrorResponses.from`。framework 负责通用错误和安全兜底。
-5. 补充单元测试和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码、依赖矩阵和循环。允许空层。移除示例时，删除两个控制器、订单相关类和对应测试，清理环境、校验和错误码测试中的示例引用及 OpenAPI 断言，保留通用框架检查。
+4. 订单超限抛出 `BusinessException.of(OrderError.QUANTITY_EXCEEDED)`。仅 dev 注册的 ExampleBusinessExceptionHandler将其映射为 422，其他错误交给 `WebErrorResponses.from`。framework 负责通用错误和安全兜底。
+5. 补充单元测试和 HTTP 测试。执行 `./mvnw test -Dtest=ArchitectureTest` 检查生产字节码、依赖矩阵和循环。允许空层。移除示例时，删除示例控制器、对应的异常处理器和 DTO、两个领域、应用服务及适配器和对应测试，清理环境、校验和错误码测试中的示例引用及 OpenAPI 断言，保留通用框架检查。
 
-### 体验订单示例
+### 领域行为与业务编排
 
-以 dev 启动，示例 Bean 仅在该环境注册。数据保存在内存中，重启清空。查询时替换为 201 响应中的 ID，或使用 Location 地址。
+贫血模型将状态判断和字段修改交给调用方。这里的充血模型由不可变对象自行维护规则并返回新快照。只有 PENDING 订单（1–100 件）能通过 `confirm()` 或 `cancel()` 流转，CONFIRMED 和 CANCELLED 均为终态。初始库存允许为零，补货和扣减数量必须为正，库存拒绝溢出和超额扣减。
+
+Controller 通过应用服务进入业务用例。OrderApplicationService 加载、取消并保存订单。InventoryApplicationService 按商品初始化一次库存并编排补货。仓储接口由各领域定义，Spring 注入内存实现。CheckoutApplicationService 加载订单并执行 `confirm()`，按订单商品编号加载库存并执行 `deduct(quantity)`。两项行为全部成功后，依次保存库存和订单。两个领域禁止相互引用。
+
+业务校验失败时原快照不变，顺序重复结算返回 409。两个内存仓储之间没有原子事务和回滚机制，写入失败可能造成部分更新，并发操作可能丢失更新。生产环境需实现真实事务边界与并发控制。重启后数据清空。
+
+### 在 dev 体验结算
+
+使用新的商品编号，将 ORDER_ID 替换为创建响应中的 ID。创建和查询订单在原有字段上追加 `status`，严格校验响应的客户端需要适配。可对另一个待确认订单调用 `POST /examples/orders/{id}/cancel` 演示取消。
 
 ```bash
-curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":2}' http://localhost:8080/examples/orders
-curl http://localhost:8080/examples/orders/550e8400-e29b-41d4-a716-446655440000
+base=http://localhost:8080/examples
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":1}' "$base/inventory"
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":2}' "$base/orders"
+curl -i -X POST "$base/checkout/ORDER_ID"  # 409
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":1}' "$base/inventory/replenish"
+curl -i -X POST "$base/checkout/ORDER_ID"  # 200
+curl "$base/orders/ORDER_ID"
+curl "$base/inventory?productId=BOOK-001"
 ```
 
-201 / 200
-
 ```json
-{"id":"550e8400-e29b-41d4-a716-446655440000","productId":"BOOK-001","quantity":2}
+{"id":"550e8400-e29b-41d4-a716-446655440000","productId":"BOOK-001","quantity":2,"status":"CONFIRMED"}
 ```
 
 | HTTP | code |
 |---|---|
-| 400 | REQUEST_VALIDATION_FAILED / REQUEST_INVALID_REQUEST_BODY / REQUEST_INVALID_PARAMETER_TYPE |
-| 404 | COMMON_NOT_FOUND |
-| 422 (quantity > 100) | ORDER_QUANTITY_EXCEEDED |
+| 400 | REQUEST_VALIDATION_FAILED / REQUEST_INVALID_REQUEST_BODY / REQUEST_INVALID_PARAMETER_TYPE / REQUEST_MISSING_PARAMETER |
+| 404 | COMMON_NOT_FOUND / INVENTORY_NOT_FOUND |
+| 409 | ORDER_INVALID_STATE / INVENTORY_ALREADY_EXISTS / INVENTORY_INSUFFICIENT |
+| 422 | ORDER_QUANTITY_EXCEEDED / INVENTORY_INVALID_QUANTITY / INVENTORY_QUANTITY_OVERFLOW |
 
 ```bash
 ./mvnw clean verify

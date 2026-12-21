@@ -1,4 +1,4 @@
-package org.example.domain;
+package org.example.domain.order;
 
 import java.util.Optional;
 import java.util.UUID;

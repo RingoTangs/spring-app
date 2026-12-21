@@ -9,5 +9,5 @@ class BadController {
 }
 
 class DirectRepository {
-    fixtures.domain.Repository x;
+    fixtures.domain.order.Repository x;
 }

@@ -39,6 +39,7 @@ class OrderControllerTest {
                 create("{\"productId\":\"book\",\"quantity\":2}", "en")
                         .andExpect(status().isCreated())
                         .andExpect(jsonPath("$.quantity").value(2))
+                        .andExpect(jsonPath("$.status").value("PENDING"))
                         .andExpect(header().exists("Location"))
                         .andReturn()
                         .getResponse()
@@ -127,6 +128,7 @@ class OrderControllerTest {
                                     }
                                 }));
         MockMvcBuilders.standaloneSetup(new OrderController(service))
+                .setControllerAdvice(new ExampleBusinessExceptionHandler())
                 .build()
                 .perform(get("/examples/orders/" + UUID.randomUUID()))
                 .andExpect(status().isInternalServerError())

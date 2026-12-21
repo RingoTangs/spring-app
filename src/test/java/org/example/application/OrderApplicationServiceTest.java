@@ -3,9 +3,9 @@ package org.example.application;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import org.example.domain.Order;
-import org.example.domain.OrderError;
-import org.example.domain.OrderRepository;
+import org.example.domain.order.Order;
+import org.example.domain.order.OrderError;
+import org.example.domain.order.OrderRepository;
 import org.example.shared.BusinessException;
 import org.junit.jupiter.api.Test;
 
@@ -27,5 +27,17 @@ class OrderApplicationServiceTest {
         assertTrue(service.findById(UUID.randomUUID()).isEmpty());
         when(repository.findById(order.id())).thenReturn(Optional.of(order));
         assertEquals(order, service.findById(order.id()).orElseThrow());
+    }
+
+    @Test
+    void cancelsAndSavesUpdatedOrder() {
+        OrderRepository repository = mock(OrderRepository.class);
+        var service = new OrderApplicationService(repository);
+        var id = UUID.randomUUID();
+        assertThrows(BusinessException.class, () -> service.cancel(id));
+        when(repository.findById(id)).thenReturn(Optional.of(new Order(id, "book", 2)));
+        Order cancelled = service.cancel(id);
+        assertEquals(Order.Status.CANCELLED, cancelled.status());
+        verify(repository).save(cancelled);
     }
 }

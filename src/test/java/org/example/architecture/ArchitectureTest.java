@@ -21,7 +21,7 @@ import java.util.List;
 class ArchitectureTest {
     private static List<ArchRule> rules(String root) {
         String shared = root + ".shared",
-                domain = root + ".domain",
+                domain = root + ".domain.*",
                 app = root + ".application",
                 web = root + ".controller",
                 infra = root + ".infrastructure",
@@ -119,7 +119,8 @@ class ArchitectureTest {
                         .orShould()
                         .dependOnClassesThat()
                         .haveSimpleNameEndingWith("Mapper"),
-                slices().matching(root + ".(*)").should().beFreeOfCycles());
+                slices().matching(root + ".domain.(*)").should().notDependOnEachOther(),
+                slices().matching(root + ".(*)..").should().beFreeOfCycles());
     }
 
     @Test
@@ -149,6 +150,7 @@ class ArchitectureTest {
                         "BadController",
                         "DirectRepository",
                         "Nested",
+                        "BadCrossDomain",
                         "BadReverse")) {
             assertTrue(violations.contains(bad), bad + " missing from " + violations);
         }
@@ -161,7 +163,8 @@ class ArchitectureTest {
                 new ClassFileImporter()
                         .importClasses(
                                 fixtures.shared.Value.class,
-                                fixtures.domain.Repository.class,
+                                fixtures.domain.order.Repository.class,
+                                fixtures.domain.inventory.Stock.class,
                                 fixtures.application.UseCase.class,
                                 fixtures.infrastructure.Store.class,
                                 fixtures.controller.GoodController.class,

@@ -1,7 +1,7 @@
 package org.example.infrastructure;
 
-import org.example.domain.Order;
-import org.example.domain.OrderRepository;
+import org.example.domain.order.Order;
+import org.example.domain.order.OrderRepository;
 import org.springframework.context.annotation.Profile;
 
 import java.util.Optional;

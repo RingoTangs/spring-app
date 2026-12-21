@@ -1,7 +1,9 @@
 package org.example.application;
 
-import org.example.domain.Order;
-import org.example.domain.OrderRepository;
+import org.example.domain.order.Order;
+import org.example.domain.order.OrderRepository;
+import org.example.shared.BusinessException;
+import org.example.shared.CommonError;
 import org.springframework.context.annotation.Profile;
 
 import java.util.Optional;
@@ -24,5 +26,12 @@ public class OrderApplicationService {
 
     public Optional<Order> findById(UUID id) {
         return repository.findById(id);
+    }
+
+    public Order cancel(UUID id) {
+        Order order = findById(id).orElseThrow(() -> BusinessException.of(CommonError.NOT_FOUND));
+        Order cancelled = order.cancel();
+        repository.save(cancelled);
+        return cancelled;
     }
 }

@@ -70,10 +70,31 @@ class SwaggerProdTest {
     }
 
     @Test
-    void orderDemoIsDisabled() throws Exception {
+    void businessDemosAreDisabled() throws Exception {
+        String id = java.util.UUID.randomUUID().toString();
+        mockMvc.perform(get("/examples/inventory").param("productId", "book"))
+                .andExpect(status().isNotFound());
+        for (String path :
+                new String[] {
+                    "/examples/inventory",
+                    "/examples/inventory/replenish",
+                    "/examples/checkout/" + id,
+                    "/examples/orders/" + id + "/cancel"
+                }) {
+            mockMvc.perform(post(path).contentType("application/json").content("{}"))
+                    .andExpect(status().isNotFound());
+        }
         for (String bean :
                 new String[] {
-                    "orderController", "orderApplicationService", "inMemoryOrderRepository"
+                    "orderController",
+                    "orderApplicationService",
+                    "inMemoryOrderRepository",
+                    "inventoryController",
+                    "checkoutController",
+                    "inventoryApplicationService",
+                    "checkoutApplicationService",
+                    "inMemoryInventoryRepository",
+                    "exampleBusinessExceptionHandler"
                 }) assertTrue(!context.containsBean(bean));
         mockMvc.perform(post("/examples/orders").contentType("application/json").content("{}"))
                 .andExpect(status().isNotFound());

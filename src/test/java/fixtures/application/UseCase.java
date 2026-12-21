@@ -1,7 +1,8 @@
 package fixtures.application;
 
 public class UseCase {
-    fixtures.domain.Repository x;
+    fixtures.domain.order.Repository x;
+    fixtures.domain.inventory.Stock stock;
 }
 
 class BadService {

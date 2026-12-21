@@ -1,5 +1,5 @@
 package fixtures.infrastructure;
 
 public class Store {
-    fixtures.domain.Repository repository;
+    fixtures.domain.order.Repository repository;
 }

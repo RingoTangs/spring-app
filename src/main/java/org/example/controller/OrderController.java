@@ -9,17 +9,13 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
 import org.example.application.OrderApplicationService;
-import org.example.domain.Order;
-import org.example.domain.OrderError;
+import org.example.domain.order.Order;
 import org.example.framework.ErrorResponse;
-import org.example.framework.WebErrorResponses;
 import org.example.shared.BusinessException;
 import org.example.shared.CommonError;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -62,7 +58,7 @@ public class OrderController {
                         java.util.Objects.requireNonNull(request.productId()),
                         java.util.Objects.requireNonNull(request.quantity()));
         return ResponseEntity.created(java.net.URI.create("orders/" + order.id()))
-                .body(response(order));
+                .body(OrderResponse.from(order));
     }
 
     @GetMapping("/{id}")
@@ -83,25 +79,15 @@ public class OrderController {
                             schema = @Schema(implementation = ErrorResponse.class)))
     public OrderResponse find(@PathVariable UUID id) {
         return service.findById(id)
-                .map(OrderController::response)
+                .map(OrderResponse::from)
                 .orElseThrow(() -> BusinessException.of(CommonError.NOT_FOUND));
     }
 
-    private static OrderResponse response(Order order) {
-        return new OrderResponse(order.id(), order.productId(), order.quantity());
-    }
-
-    @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ErrorResponse> handleBusinessException(BusinessException exception) {
-        if (exception.getError() == OrderError.QUANTITY_EXCEEDED) {
-            return WebErrorResponses.of(
-                    HttpStatus.UNPROCESSABLE_CONTENT, OrderError.QUANTITY_EXCEEDED);
-        }
-        return WebErrorResponses.from(exception.getError());
+    @PostMapping("/{id}/cancel")
+    public OrderResponse cancel(@PathVariable UUID id) {
+        return OrderResponse.from(service.cancel(id));
     }
 
     public record CreateOrderRequest(
             @NotBlank @Nullable String productId, @NotNull @Positive @Nullable Integer quantity) {}
-
-    public record OrderResponse(UUID id, String productId, int quantity) {}
 }

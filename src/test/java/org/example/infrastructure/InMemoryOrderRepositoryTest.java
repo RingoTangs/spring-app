@@ -2,7 +2,7 @@ package org.example.infrastructure;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.example.domain.Order;
+import org.example.domain.order.Order;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;

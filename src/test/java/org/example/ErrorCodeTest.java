@@ -31,7 +31,8 @@ class ErrorCodeTest {
         Stream.of(
                         CommonError.values(),
                         RequestError.values(),
-                        org.example.domain.OrderError.values())
+                        org.example.domain.order.OrderError.values(),
+                        org.example.domain.inventory.InventoryError.values())
                 .flatMap(java.util.Arrays::stream)
                 .forEach(error -> assertTrue(codes.add(error.getCode()), error.getCode()));
     }

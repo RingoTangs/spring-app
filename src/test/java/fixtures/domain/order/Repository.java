@@ -1,4 +1,4 @@
-package fixtures.domain;
+package fixtures.domain.order;
 
 public interface Repository {
     fixtures.shared.Value load();

@@ -71,16 +71,19 @@ Keep all example beans dev-only. Mirror layer packages in tests and keep archite
 
 ## Lightweight layered monolith
 
-One Maven module produces one executable JAR for a single JVM. Use Package by Layer with lightweight DDD and Onion Architecture. Keep Application at the scan root. Place production classes directly in the six packages below, without subpackages. Mark each package with JSpecify `@NullMarked`.
+One Maven module produces one executable JAR for a single JVM. Use Package by Layer with lightweight DDD and Onion Architecture. Keep Application at the scan root. Use Package by Domain only inside domain. Create exactly one package level per domain and keep the other five layers flat. ArchUnit rejects direct cross-domain dependencies. Mark each package with JSpecify `@NullMarked`.
 
 ```text
 org.example
 ├── Application
 ├── shared           ErrorCode, CommonError, BusinessException
-├── domain           Order, OrderError, OrderRepository
-├── application      OrderApplicationService
-├── controller       ExampleController, OrderController
-├── infrastructure   InMemoryOrderRepository
+├── domain
+│   ├── order        Order, OrderError, OrderRepository
+│   └── inventory    Inventory, InventoryError, InventoryRepository
+├── application      OrderApplicationService, InventoryApplicationService, CheckoutApplicationService
+├── controller       ExampleController, OrderController, InventoryController, CheckoutController,
+│                    OrderResponse, ExampleBusinessExceptionHandler
+├── infrastructure   InMemoryOrderRepository, InMemoryInventoryRepository
 └── framework        ErrorResponse, RequestError, WebErrorResponses, WebExceptionHandler,
                      WebExceptionFallbackConfiguration, RequestIdFilter,
                      RequestIdConfiguration, StartupLogger
@@ -102,29 +105,42 @@ Each layer may reference itself and the listed project packages. Cycles are forb
 1. Put business rules and storage contracts in domain. Keep shared and domain independent of Spring, HTTP and databases.
 2. Coordinate loading and saving in application. Spring injects InMemoryOrderRepository through OrderRepository. Use `@Service` and transaction annotations where needed. Simple use cases can take parameters and return domain objects. Keep persistence and third-party DTOs in infrastructure.
 3. Validate input and map results to HTTP DTOs in controller. Prefer nested public records. Use standalone DTOs only when shared by controllers. Never expose entities directly or call repositories or mappers from controllers.
-4. Throw `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` for the order limit. The local handler maps it to 422 and delegates other errors to `WebErrorResponses.from`. Framework handles common errors and safe fallback responses.
-5. Add unit and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production classes, the dependency matrix and cycles. Layers may be empty. To remove demos, delete both controllers, the order classes and their tests. Remove demo references and OpenAPI assertions from profile, validation and error-code tests. Keep shared framework checks.
+4. Throw `BusinessException.of(OrderError.QUANTITY_EXCEEDED)` for the order limit. The dev-only ExampleBusinessExceptionHandler maps it to 422 and delegates other errors to `WebErrorResponses.from`. Framework handles common errors and safe fallback responses.
+5. Add unit and HTTP tests. Run `./mvnw test -Dtest=ArchitectureTest` to check compiled production classes, the dependency matrix and cycles. Layers may be empty. To remove demos, delete all demo controllers, their advice and DTOs, both domains, services and adapters and their tests. Remove demo references and OpenAPI assertions from profile, validation and error-code tests. Keep shared framework checks.
 
-### Try the order demo
+### Domain behavior and orchestration
 
-Start with dev enabled. Data lives in memory until restart. Only dev registers the demo beans. Replace the sample UUID with the ID from the 201 response or follow Location.
+An anemic model leaves callers to check state and assign fields. Here immutable objects enforce their own rules and return new snapshots. Only a PENDING order (1–100 items) can call `confirm()` or `cancel()`. CONFIRMED and CANCELLED are terminal. Inventory starts at zero or above. Replenishment and deduction require positive amounts. Inventory rejects overflow and insufficient stock.
+
+Controllers enter through application services. OrderApplicationService loads, cancels and saves an order. InventoryApplicationService initializes stock once per product and coordinates replenishment. Each domain owns its repository interface. Spring injects the in-memory implementations. CheckoutApplicationService loads the order, calls `confirm()`, loads inventory by the order’s product ID and calls `deduct(quantity)`. Only after both behaviors succeed does it save inventory and order. The domains never import each other.
+
+Business validation failures leave both snapshots intact. Sequential repeat checkout returns 409. Separate map writes have no shared transaction or rollback. A write failure can leave partial changes and concurrent operations can lose updates. For production use a real transaction boundary and concurrency controls. Restart clears data.
+
+### Try checkout in dev
+
+Use a fresh product ID. Replace ORDER_ID with the returned ID. Creation and lookup now include `status` alongside the original fields. Strict clients must accept this addition. To cancel a separate pending order use `POST /examples/orders/{id}/cancel`.
 
 ```bash
-curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":2}' http://localhost:8080/examples/orders
-curl http://localhost:8080/examples/orders/550e8400-e29b-41d4-a716-446655440000
+base=http://localhost:8080/examples
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":1}' "$base/inventory"
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":2}' "$base/orders"
+curl -i -X POST "$base/checkout/ORDER_ID"  # 409
+curl -i -H 'Content-Type: application/json' -d '{"productId":"BOOK-001","quantity":1}' "$base/inventory/replenish"
+curl -i -X POST "$base/checkout/ORDER_ID"  # 200
+curl "$base/orders/ORDER_ID"
+curl "$base/inventory?productId=BOOK-001"
 ```
 
-201 / 200
-
 ```json
-{"id":"550e8400-e29b-41d4-a716-446655440000","productId":"BOOK-001","quantity":2}
+{"id":"550e8400-e29b-41d4-a716-446655440000","productId":"BOOK-001","quantity":2,"status":"CONFIRMED"}
 ```
 
 | HTTP | code |
 |---|---|
-| 400 | REQUEST_VALIDATION_FAILED / REQUEST_INVALID_REQUEST_BODY / REQUEST_INVALID_PARAMETER_TYPE |
-| 404 | COMMON_NOT_FOUND |
-| 422 (quantity > 100) | ORDER_QUANTITY_EXCEEDED |
+| 400 | REQUEST_VALIDATION_FAILED / REQUEST_INVALID_REQUEST_BODY / REQUEST_INVALID_PARAMETER_TYPE / REQUEST_MISSING_PARAMETER |
+| 404 | COMMON_NOT_FOUND / INVENTORY_NOT_FOUND |
+| 409 | ORDER_INVALID_STATE / INVENTORY_ALREADY_EXISTS / INVENTORY_INSUFFICIENT |
+| 422 | ORDER_QUANTITY_EXCEEDED / INVENTORY_INVALID_QUANTITY / INVENTORY_QUANTITY_OVERFLOW |
 
 ```bash
 ./mvnw clean verify
