@@ -10,9 +10,9 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
-import org.example.exception.BusinessException;
-import org.example.exception.CommonError;
-import org.example.exception.ErrorResponse;
+import org.example.framework.ErrorResponse;
+import org.example.shared.BusinessException;
+import org.example.shared.CommonError;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
